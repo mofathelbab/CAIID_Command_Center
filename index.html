@@ -332,7 +332,7 @@ table.mini .num{text-align:right}
     <div>
       <p class="eyebrow">Stock on hand</p>
       <h1 class="h1">Manual <span class="y">D2F</span> · deep to forward</h1>
-      <p class="note">Rack stock in deep levels 03–08 to move down to the forward pick levels 01–02 of the same bay and side (e.g. ID01-A03-39-03B → ID01-A03-39-01B). F0 shelves, SPR and pallet locations are ignored. Showing <b id="d2fScope" style="color:var(--acc)">All warehouses</b> · SOH updated <b id="d2fAt">—</b></p>
+      <p class="note">Rack stock in deep levels 03–08 to move down to the forward pick levels 01–02 of the same bay and side (e.g. ID01-A03-39-03B → ID01-A03-39-01B). Racks are the A aisles of CAIID01 (A01–A03); H01 and P01 shelves, F0 shelves, SPR and pallet locations are ignored. Showing <b id="d2fScope" style="color:var(--acc)">All warehouses</b> · SOH updated <b id="d2fAt">—</b></p>
     </div>
     <div class="exbar"><button class="btn ob" id="d2fCsv" type="button">CSV</button><button class="btn ob" id="d2fPdf" type="button">PDF</button><button class="btn yb" id="d2fXlsx" type="button">Excel</button></div>
   </div>
@@ -372,7 +372,7 @@ const PDA_HOURS = 8;            // a pending stock take job drops off the PDA at
 const NEAR_EXPIRY_DAYS = 30;    // same as the SOH dashboard
 const ADJ_NEG_QTY = 50;         // an SKU needs attention when its net adjustment is this many units negative ...
 const ADJ_NEG_VALUE = 1000;     // ... or this many EGP negative (all adjustments saved, as on the SOH Adjustments tab)
-const RACK = /^([A-Z]{2}\d{2})-([A-Z]\d{2})-(\d{2})-(\d{2})([A-Z])(?:-([A-Z]))?$/; // ID01-A03-39-05B: deep = levels 03-08
+const RACK = /^([A-Z]{2}\d{2})-(A\d{2})-(\d{2})-(\d{2})([A-Z])(?:-([A-Z]))?$/; // racks = A aisles (ID01-A03-39-05B); H01/P01 shelves excluded. Deep = levels 03-08
 const DEEP_LEVELS = ['03', '04', '05', '06', '07', '08'];
 // warehouse_code -> warehouse, as on the Stock take dashboard
 const WH_BY_CODE = { W00840432EG: 'CAIID01', W00840433EG: 'CAIID02', W00867043EG: 'CAIID03', W00867051EG: 'CAIID04', W00867052EG: 'CAIID05', W00852950EG: 'CAIID06' };
@@ -760,15 +760,62 @@ const REFRESH_MIN = 5;
 })();
 </script>
 <script>
+/* D2F rules, shared by the Command Center tab and the "D2F from DCSS" bookmark so both give the same answer.
+   Racks are aisles A01, A02, A03 ... in CAIID01: ID01-A03-39-05B = aisle A03, bay 39, level 05, side B (sub-bins like -01A-C are level 01).
+   Forward = levels 01-02, deep = levels 03-08. H01 (shelves), P01, F0 shelves, SPR and pallets are not racks and are left out. */
+function d2fCore(rows, opt) {
+  const o = Object.assign({ low: 6, nearDays: 30, price: new Map() }, opt || {});
+  const FORWARD = ['01', '02'], DEEP = ['03', '04', '05', '06', '07', '08'];
+  const RACK = /^([A-Z]{2}\d{2})-(A\d{2})-(\d{2})-(\d{2})([A-Z])(?:-([A-Z]))?$/; // A aisles only
+  const pad = (n) => String(n).padStart(2, '0');
+  const d0 = new Date(); const today = d0.getFullYear() + '-' + pad(d0.getMonth() + 1) + '-' + pad(d0.getDate());
+  const days = (e) => Math.round((Date.parse(e + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 864e5);
+  const num = (v) => Number(String(v == null ? '' : v).replace(/,/g, '')) || 0;
+  const cols = new Map(), pick = new Map(), deep = [], rack = [];
+  for (const r of rows) {
+    const wh = String(r.partner_warehouse_code || '').trim(), loc = String(r.location_code || '').trim(), sku = String(r.sku || '').trim();
+    if (!wh || !loc || !sku) continue;
+    const m = loc.match(RACK); if (!m) continue;
+    const e = String(r.expiry_date || '').slice(0, 10); const exp = /^\d{4}-\d{2}-\d{2}$/.test(e) ? e : '';
+    const l = { wh, loc, sku, pb: String(r.pbarcode == null ? '' : r.pbarcode).trim(), title: r.title || '', fam: r.family_code || '', pt: String(r.id_partner == null ? '' : r.id_partner).trim(), exp, qty: num(r.qty), res: num(r.qty_reserved),
+      price: o.price.has(sku) ? o.price.get(sku) : null, aisle: m[2], bay: m[3], level: m[4], side: m[5], ck: wh + '|' + m[2] + '|' + m[3] + '|' + m[5], role: DEEP.includes(m[4]) ? 'deep' : FORWARD.includes(m[4]) ? 'forward' : 'other' };
+    rack.push(l);
+    let c = cols.get(l.ck); if (!c) { c = { wh, aisle: m[2], bay: m[3], side: m[5], base: m[1] + '-' + m[2] + '-' + m[3], fwd: new Map(), sub: false }; cols.set(l.ck, c); }
+    if (m[6]) c.sub = true;
+    if (l.role === 'deep') deep.push(l);
+    else if (l.role === 'forward') { const slot = m[1] + '-' + m[2] + '-' + m[3] + '-' + m[4] + m[5]; (c.fwd.get(slot) || c.fwd.set(slot, []).get(slot)).push(l);
+      const k = wh + '|' + sku; const p = pick.get(k) || { qty: 0, minExp: '', locs: new Set() }; p.qty += l.qty; if (exp && (!p.minExp || exp < p.minExp)) p.minExp = exp; p.locs.add(loc); pick.set(k, p); }
+  }
+  const empty = new Map();
+  for (const c of cols.values()) { if (c.sub) continue; for (const lv of FORWARD) { const slot = c.base + '-' + lv + c.side; if (!c.fwd.has(slot)) { const k = c.wh + '|' + c.aisle + '|' + c.side; (empty.get(k) || empty.set(k, []).get(k)).push({ slot, bay: +c.bay, lv, used: false }); } } }
+  const prioOf = (t) => (t.res > 0 ? 4 : t.pfQty === 0 ? 1 : (t.exp && t.pfExp && t.exp < t.pfExp) ? 2 : t.pfQty <= o.low ? 3 : 5);
+  const tasks = deep.map((l) => { const p = pick.get(l.wh + '|' + l.sku) || { qty: 0, minExp: '', locs: new Set() }; const t = Object.assign({}, l, { pfQty: p.qty, pfExp: p.minExp, pfLocs: [...p.locs].sort(), move: Math.max(0, l.qty - l.res), daysLeft: l.exp ? days(l.exp) : null }); t.prio = prioOf(t); return t; })
+    .sort((a, b) => a.prio - b.prio || a.wh.localeCompare(b.wh) || a.aisle.localeCompare(b.aisle) || a.bay.localeCompare(b.bay) || a.level.localeCompare(b.level));
+  for (const t of tasks) {
+    const c = cols.get(t.ck);
+    const same = [...c.fwd.entries()].find(([, ls]) => ls.some((x) => x.sku === t.sku));
+    if (same) { t.to = same[0]; t.how = 'Top up: same SKU already here'; t.kind = 'topup'; continue; }
+    const own = (empty.get(t.wh + '|' + t.aisle + '|' + t.side) || []).filter((x) => !x.used).sort((x, y) => Math.abs(x.bay - +t.bay) - Math.abs(y.bay - +t.bay) || x.lv.localeCompare(y.lv));
+    if (own.length) { const s = own[0]; s.used = true; t.to = s.slot; t.how = (s.bay === +t.bay ? 'Empty forward slot in this bay' : 'Nearest empty forward slot, bay ' + pad(s.bay)) + ' (not in SOH)'; t.kind = 'empty'; continue; }
+    const occ = [...c.fwd.entries()].map(([slot, ls]) => slot + ': ' + [...new Set(ls.map((x) => (x.title || x.sku).slice(0, 24)))].join(', '));
+    t.to = ''; t.kind = 'full'; t.how = occ.length ? 'Forward full · ' + occ.join(' | ') : 'No free forward slot found in this aisle';
+  }
+  return { tasks, rack, aisles: [...new Set(tasks.map((t) => t.aisle))].sort(), emptyN: [...empty.values()].reduce((n, a) => n + a.length, 0), cols: cols.size, prioOf };
+}
+const D2F_PRIO = { 1: 'No forward stock', 2: 'FEFO: deep expires first', 3: 'Low forward stock', 4: 'Wait: reserved', 5: 'Forward stocked' };
+function d2fRows(tasks) {
+  return tasks.map((t) => ({ Priority: D2F_PRIO[t.prio], Warehouse: t.wh, Aisle: t.aisle, Bay: t.bay, Side: t.side, 'From (deep)': t.loc, Level: t.level, SKU: t.sku, Pbarcode: t.pb, Item: t.title, Family: t.fam, 'ID partner': t.pt,
+    Expiry: t.exp, 'Days left': t.daysLeft == null ? '' : t.daysLeft, Qty: t.qty, Reserved: t.res, 'Movable qty (qty - reserved)': t.move, 'Price (EGP)': t.price == null ? '' : t.price, 'Movable value (EGP)': t.price != null ? Math.round(t.move * t.price) : '',
+    'To (forward)': t.to, How: t.how, 'Forward qty (warehouse, levels 01-02)': t.pfQty, 'Forward earliest expiry': t.pfExp, 'Forward locations': t.pfLocs.join(' ') }));
+}
+</script>
+<script>
 /* Manual D2F (deep to forward): stock in deep rack levels that should be moved down to the forward pick levels of the same bay.
    Rack locations look like ID01-A03-39-01B: aisle A03, bay 39, level 01, side B (sub-bins like ID01-A02-01-01A-C are level 01).
-   Forward = levels 01-02, deep = levels 03-08, as agreed. Other location formats (F0 shelves, SPR, pallets) are ignored: pick face = rack levels 01-02 only. */
+   Forward = levels 01-02, deep = levels 03-08, as agreed. Rules live in d2f_core.js (shared with the D2F from DCSS bookmark). */
 (function () {
   const SB_URL = 'https://zjqjdfbylnplwsavvonh.supabase.co';
   const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpqcWpkZmJ5bG5wbHdzYXZ2b25oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDI1NzIsImV4cCI6MjEwNzQ3ODU3Mn0.KJxS5FHFpQz-eQGQzO8yI0il8uNPrjKfXAEBStfcmjk';
-  const FORWARD = ['01', '02'];
-  const DEEP = ['03', '04', '05', '06', '07', '08'];
-  const RACK = /^([A-Z]{2}\d{2})-([A-Z]\d{2})-(\d{2})-(\d{2})([A-Z])(?:-([A-Z]))?$/;
   const H = { apikey: KEY, Authorization: 'Bearer ' + KEY };
   const F = d3.format(','), $ = (s) => document.querySelector(s);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -796,42 +843,9 @@ const REFRESH_MIN = 5;
 
   function build(soh, price) {
     const ix = Object.fromEntries(soh.cols.map((c, i) => [c, i]));
-    const num = (v) => Number(String(v ?? '').replace(/,/g, '')) || 0;
-    const cols = new Map();      // wh|aisle|bay|side -> { fwd: Map(slot -> [lines]), deep: [lines], sub: bool }
-    const pick = new Map();      // wh|sku -> { qty, minExp, locs:Set }
-    const deep = [];
-    for (const r of soh.rows) {
-      if (String(r[ix.dataset] || 'Live') !== 'Live') continue;
-      const wh = r[ix.partner_warehouse_code], loc = String(r[ix.location_code] || '').trim(), sku = String(r[ix.sku] || '').trim(); if (!wh || !loc || !sku) continue;
-      const qty = num(r[ix.qty]), res = num(r[ix.qty_reserved]); const e = String(r[ix.expiry_date] || '').slice(0, 10); const exp = /^\d{4}-\d{2}-\d{2}$/.test(e) ? e : '';
-      const line = { wh, loc, sku, pb: String(r[ix.pbarcode] || '').trim(), title: r[ix.title] || '', fam: r[ix.family_code] || '', pt: String(r[ix.id_partner] ?? '').trim(), exp, qty, res, price: price.get(sku) ?? null };
-      const m = loc.match(RACK);
-      const isDeep = m && DEEP.includes(m[4]);
-      if (m) { const ck = wh + '|' + m[2] + '|' + m[3] + '|' + m[5]; let c = cols.get(ck); if (!c) { c = { wh, aisle: m[2], bay: m[3], side: m[5], base: m[1] + '-' + m[2] + '-' + m[3], fwd: new Map(), deep: [], sub: false }; cols.set(ck, c); }
-        if (m[6]) c.sub = true; line.aisle = m[2]; line.bay = m[3]; line.level = m[4]; line.side = m[5]; line.ck = ck;
-        if (isDeep) { c.deep.push(line); deep.push(line); } else if (FORWARD.includes(m[4])) { const slot = m[1] + '-' + m[2] + '-' + m[3] + '-' + m[4] + m[5]; (c.fwd.get(slot) || c.fwd.set(slot, []).get(slot)).push(line); } }
-      if (m && FORWARD.includes(m[4])) { const k = wh + '|' + sku; const o = pick.get(k) || { qty: 0, minExp: '', locs: new Set() }; o.qty += qty; if (exp && (!o.minExp || exp < o.minExp)) o.minExp = exp; o.locs.add(loc); pick.set(k, o); }
-    }
-    // empty forward slots: a known bay/side (it has stock at some level) whose level 01/02 slot is not in SOH
-    const empty = new Map(); // wh|aisle|side -> [{slot, bay}]
-    for (const c of cols.values()) { if (c.sub) continue; for (const lv of FORWARD) { const slot = c.base + '-' + lv + c.side; if (!c.fwd.has(slot)) { const k = c.wh + '|' + c.aisle + '|' + c.side; (empty.get(k) || empty.set(k, []).get(k)).push({ slot, bay: +c.bay, lv, used: false }); } } }
-    // tasks, most urgent first, so free slots go to the most urgent SKUs
-    const tasks = deep.map((l) => {
-      const pf = pick.get(l.wh + '|' + l.sku) || { qty: 0, minExp: '', locs: new Set() };
-      const prio = l.res > 0 ? 4 : pf.qty === 0 ? 1 : (l.exp && pf.minExp && l.exp < pf.minExp) ? 2 : pf.qty <= st.low ? 3 : 5;
-      return { ...l, pfQty: pf.qty, pfExp: pf.minExp, pfLocs: [...pf.locs].sort(), prio, move: Math.max(0, l.qty - l.res) };
-    }).sort((a, b) => a.prio - b.prio || a.wh.localeCompare(b.wh) || a.aisle.localeCompare(b.aisle) || a.bay.localeCompare(b.bay) || a.level.localeCompare(b.level));
-    for (const t of tasks) {
-      const c = cols.get(t.ck);
-      const same = [...c.fwd.entries()].find(([, ls]) => ls.some((x) => x.sku === t.sku));
-      if (same) { t.to = same[0]; t.how = 'Top up: same SKU already here'; t.kind = 'topup'; continue; }
-      const own = (empty.get(t.wh + '|' + t.aisle + '|' + t.side) || []).filter((x) => !x.used).sort((x, y) => Math.abs(x.bay - +t.bay) - Math.abs(y.bay - +t.bay) || x.lv.localeCompare(y.lv));
-      if (own.length) { const s2 = own[0]; s2.used = true; t.to = s2.slot; t.how = (s2.bay === +t.bay ? 'Empty forward slot in this bay' : 'Nearest empty forward slot, bay ' + pad(s2.bay)) + ' (not in SOH)'; t.kind = 'empty'; continue; }
-      const occ = [...c.fwd.entries()].map(([slot, ls]) => slot + ': ' + [...new Set(ls.map((x) => (x.title || x.sku).slice(0, 24)))].join(', '));
-      t.to = ''; t.kind = 'full'; t.how = occ.length ? 'Forward full · ' + occ.join(' | ') : 'No free forward slot found in this aisle';
-    }
-    const aisles = [...new Set(tasks.map((t) => t.aisle))].sort();
-    return { tasks, aisles, emptyN: [...empty.values()].reduce((n, a) => n + a.length, 0), cols: cols.size };
+    // the Live pull is the whole stock on hand (near-expiry and expired items are in it too), so only Live rows are used
+    const rows = soh.rows.filter((r) => String(r[ix.dataset] || 'Live') === 'Live').map((r) => Object.fromEntries(soh.cols.map((c, i) => [c, r[i]])));
+    return d2fCore(rows, { low: st.low, price });
   }
 
   const view = () => { if (!D) return []; const q = st.q.trim().toLowerCase(); const wh = window.HUB ? window.HUB.getWh() : 'All';
@@ -879,7 +893,7 @@ const REFRESH_MIN = 5;
     if (v.length > lim) { const m = el('button', 'btn', 'Show 300 more'); m.type = 'button'; m.onclick = () => { st.shown += 300; draw(); }; foot.append(m); }
     box.replaceChildren(wrap, foot);
   }
-  const out = () => view().map((t) => ({ Priority: PRIO[t.prio][1], Warehouse: t.wh, Aisle: t.aisle, Bay: t.bay, Side: t.side, 'From (deep)': t.loc, Level: t.level, SKU: t.sku, Pbarcode: t.pb, Item: t.title, Family: t.fam, 'ID partner': t.pt, Expiry: t.exp, Qty: t.qty, Reserved: t.res, 'Movable qty (qty - reserved)': t.move, 'Price (EGP)': t.price ?? '', 'Movable value (EGP)': t.price != null ? Math.round(t.move * t.price) : '', 'To (forward)': t.to, How: t.how, 'Forward qty (warehouse, levels 01-02)': t.pfQty, 'Forward earliest expiry': t.pfExp, 'Forward locations': t.pfLocs.join(' ') }));
+  const out = () => d2fRows(view());
   const stamp = () => isoDay(new Date()) + '_' + new Date().toTimeString().slice(0, 5).replace(':', '');
   const scope = () => { const w = window.HUB ? window.HUB.getWh() : 'All'; return w === 'All' ? 'All' : w; };
   function csv(rows) { const c = Object.keys(rows[0]); const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return '\uFEFF' + [c.join(','), ...rows.map((r) => c.map((k) => esc(r[k])).join(','))].join('\n'); }
