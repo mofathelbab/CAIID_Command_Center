@@ -206,6 +206,31 @@ details.rules b{color:var(--fg2)}
 .panel>*,.wrap>*{min-width:0}
 .tablewrap{max-width:100%}
 .d2lbl{white-space:normal}
+/* attention items v2 */
+.ai{grid-template-columns:auto 64px 1fr auto;cursor:default;align-items:start}
+.ai .sv{margin-top:6px}
+.ai .w{padding-top:2px}
+.ai .t{display:grid;gap:1px}
+.ai .t .k{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.ai .t .h{font-weight:650;font-size:13.5px;color:var(--fg)}
+.ai .go{appearance:none;border:1px solid var(--line2);background:#fff;color:var(--acc);font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.ai .go:hover{border-color:var(--acc);background:var(--accbg)}
+.ai .aic,.ai .ail{grid-column:1/-1}
+.aic{display:flex;flex-wrap:wrap;gap:6px;padding-left:20px}
+.rc{font-size:12px;font-weight:600;color:var(--fg2);background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:2px 9px}
+.ail{padding-left:20px}
+.ail summary{cursor:pointer;color:var(--b);font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:10px;list-style:none}
+.ail summary::-webkit-details-marker{display:none}
+.ail summary::before{content:"▸";color:var(--muted)}
+.ail[open] summary::before{content:"▾"}
+.btn.xs{padding:2px 9px;font-size:11.5px;border-radius:6px}
+.miniwrap{overflow:auto;max-height:340px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+table.mini{font-size:12px}
+table.mini th{background:#f8fafc;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;font-weight:700;padding:6px 8px;text-align:left;white-space:nowrap;position:sticky;top:0}
+table.mini td{padding:5px 8px;border-top:1px solid #eef0f4;white-space:nowrap;color:var(--fg2)}
+table.mini .num{text-align:right}
+.att-note{margin:0;padding:8px 12px;border-radius:8px;background:var(--obg);border:1px solid var(--obd);color:var(--o);font-size:12.5px;font-weight:600}
+@media print{.ail{display:block}.ail summary .btn{display:none}}
 </style>
 </head>
 <body>
@@ -235,6 +260,9 @@ details.rules b{color:var(--fg2)}
           <button type="button" data-raw="prod">Putaway · productivity (user, day, hour)</button>
           <button type="button" data-raw="res">Reservations</button>
           <button type="button" data-raw="prices">Prices (noon Minutes)</button>
+          <p class="mh">Checks</p>
+          <button type="button" data-att="1">Needs attention · all lines<span>every line behind every attention item</span></button>
+          <button type="button" data-d2f="1">Manual D2F · all deep lines<span>with priority, target forward slot and how</span></button>
           <p class="mh">PDF</p>
           <button type="button" data-pdf="1">PDF of this view<span>prints what is on screen, all rows · pick "Save as PDF"</span></button>
         </div>
@@ -274,7 +302,6 @@ details.rules b{color:var(--fg2)}
     <div class="tablewrap"><table class="sc" id="sc"></table></div>
   </section>
 
-  <div class="grid2">
     <section class="panel" id="attention">
       <div class="ph">
         <div class="ico" style="--ic:var(--rbg);--icc:var(--acc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></div>
@@ -287,8 +314,7 @@ details.rules b{color:var(--fg2)}
       <div class="ph">
         <div class="ico" style="--ic:var(--bbg);--icc:var(--b)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h12M4 12h16M4 18h8"/></svg></div>
         <div><h2 class="h">Compare warehouses</h2><p class="note">Pick a measure.</p></div>
-      </div>
-      <select class="in" id="metric" aria-label="Measure"></select>
+          <select class="in" id="metric" aria-label="Measure"></select>
       <div class="chart" id="cmp"></div>
     </section>
   </div>
@@ -344,6 +370,10 @@ const IPH_TARGET = 1000;        // putaway items per user-hour (same as the Pend
 const ST_ACC_WARN = 98, ST_ACC_BAD = 95; // stock take accuracy, %
 const PDA_HOURS = 8;            // a pending stock take job drops off the PDA at this age (same as the Stock take dashboard)
 const NEAR_EXPIRY_DAYS = 30;    // same as the SOH dashboard
+const ADJ_NEG_QTY = 50;         // an SKU needs attention when its net adjustment is this many units negative ...
+const ADJ_NEG_VALUE = 1000;     // ... or this many EGP negative (all adjustments saved, as on the SOH Adjustments tab)
+const RACK = /^([A-Z]{2}\d{2})-([A-Z]\d{2})-(\d{2})-(\d{2})([A-Z])(?:-([A-Z]))?$/; // ID01-A03-39-05B: deep = levels 03-08
+const DEEP_LEVELS = ['03', '04', '05', '06', '07', '08'];
 // warehouse_code -> warehouse, as on the Stock take dashboard
 const WH_BY_CODE = { W00840432EG: 'CAIID01', W00840433EG: 'CAIID02', W00867043EG: 'CAIID03', W00867051EG: 'CAIID04', W00867052EG: 'CAIID05', W00852950EG: 'CAIID06' };
 const REFRESH_MIN = 5;
@@ -367,11 +397,12 @@ const REFRESH_MIN = 5;
   let SRC = {};   // source key -> { at, err }
   let W = {};     // warehouse -> metrics
   let ATT = [];   // attention items
+  let DET = {};   // attention detail lines: DET[check][warehouse] = [line, ...]
   let lastCheck = null;
 
   const blank = () => ({ value: null, units: null, skus: null, locs: null, nearExp: null, expired: null, nonLive: null, sohRes: null,
     stJobs: null, stOld: null, stOff: null, stLines: null, stZero: null, stShort: null, stExcess: null, stNetVal: null, stShortVal: null,
-    paQty: null, paJobs: null, pa2d: null, paOld: null, miQty: null, miLines: null, mi2d: null, miOld: null, clPB: null, clQty: null,
+    paQty: null, paJobs: null, pa2d: null, paOld: null, paOpen: null, paOpenQty: null, paOpenOld: null, rsLines: null, adjN: null, adjQ: null, adjV: null, deepExp: null, miQty: null, miLines: null, mi2d: null, miOld: null, clPB: null, clQty: null,
     rsQty: null, rs2d: null, iphItems: null, iphSlots: null, iphUsers: null });
 
   // ---------- loading ----------
@@ -379,6 +410,8 @@ const REFRESH_MIN = 5;
     setLive('busy', Object.keys(W).length ? 'Checking' : 'Loading');
     const now = Date.now(), today = isoDay(new Date());
     const M = Object.fromEntries(WAREHOUSES.map((w) => [w, blank()]));
+    const DT = {}; const add = (k, w, o) => { ((DT[k] = DT[k] || {})[w] = DT[k][w] || []).push(o); };
+    const dayDiff = (e) => Math.round((Date.parse(e + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 864e5);
     const S = {};
     const run = async (key, label, fn) => { try { S[key] = { label, ...(await fn()) }; } catch (e) { S[key] = { label, err: e.message || String(e) }; } };
     const set0 = (keys) => WAREHOUSES.forEach((w) => keys.forEach((k) => { if (M[w][k] == null) M[w][k] = 0; }));
@@ -399,6 +432,18 @@ const REFRESH_MIN = 5;
 
     await Promise.all([
       run('adj', 'Stock adjustments (lookup only)', async () => { const r = await fetch(SB_URL + '/rest/v1/rpc/adj_info', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store' }); if (!r.ok) throw new Error('answered ' + r.status); const j = await r.json(); const i = (j && j[0]) || null; if (!i || !i.updated_at) throw new Error('no data yet'); return { at: i.updated_at, note: F(i.row_count || 0) + ' lines' }; }),
+      run('adjSum', 'Adjustments · net per SKU', async () => {
+        const r = await fetch(SB_URL + '/rest/v1/rpc/adj_summary', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_from: null }), cache: 'no-store' });
+        if (r.status === 404) throw new Error('run adj_summary.sql in Supabase once');
+        if (!r.ok) throw new Error('answered ' + r.status);
+        const rows = await r.json(); const TT = new Map(); if (SOH) { const ix = idx(SOH.cols); SOH.rows.forEach((x) => { const pb = String(x[ix.pbarcode] ?? '').trim(); if (pb && !TT.has(pb)) TT.set(pb, [x[ix.sku], x[ix.title]]); }); }
+        set0(['adjN', 'adjQ', 'adjV']);
+        rows.forEach((x) => { const w = String(x.warehouse || '').trim(); const m = M[w]; if (!m) return; const nq = +x.net_qty || 0, nv = +x.net_value || 0; if (!(nq <= -ADJ_NEG_QTY || nv <= -ADJ_NEG_VALUE)) return;
+          m.adjN = (m.adjN || 0) + 1; m.adjQ = (m.adjQ || 0) + nq; m.adjV = (m.adjV || 0) + nv; const bc = String(x.barcode || '').trim(); const t = TT.get(bc) || TT.get(bc.replace(/^0+/, '')) || ['', ''];
+          add('adj', w, { Barcode: bc, SKU: t[0], Item: t[1], 'Net qty': Math.round(nq), 'Net value (EGP)': Math.round(nv), 'Negative qty': Math.round(+x.neg_qty || 0), 'Positive qty': Math.round(+x.pos_qty || 0), 'Negative value (EGP)': Math.round(+x.neg_value || 0), Lines: +x.lines || 0, 'Last adjustment': String(x.last_posted || '').replace('T', ' ').slice(0, 16) }); });
+        Object.values(DT.adj || {}).forEach((a) => a.sort((x, y) => x['Net value (EGP)'] - y['Net value (EGP)']));
+        return { note: F(rows.length) + ' barcodes with adjustments' };
+      }),
       run('soh', 'Stock on hand', async () => {
         const d = SOH; if (!d) throw new Error(SOHERR || 'no data');
         const ix = idx(d.cols); const skus = {}, locs = {}; const seenExp = new Set(); const t0 = today;
@@ -408,17 +453,25 @@ const REFRESH_MIN = 5;
           if (ds === 'Expired' || ds === 'Near Expiry') { // the two pulls overlap: count each stock line once, then band it by its expiry date
             const k = [w, r[ix.location_code], r[ix.sku], String(r[ix.expiry_date] || '').slice(0, 10), r[ix.id_partner], r[ix.serial_barcode], r[ix.qty]].join('|'); if (seenExp.has(k)) return; seenExp.add(k);
             const e = String(r[ix.expiry_date] || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) return; const dd = Math.round((Date.parse(e + 'T00:00:00Z') - Date.parse(t0 + 'T00:00:00Z')) / 864e5);
-            if (dd < 0) m.expired += q; else if (dd <= NEAR_EXPIRY_DAYS) m.nearExp += q; return; }
+            if (dd < 0) m.expired += q; else if (dd <= NEAR_EXPIRY_DAYS) m.nearExp += q; else return;
+            add('exp', w, { Location: r[ix.location_code], SKU: r[ix.sku], Pbarcode: r[ix.pbarcode], Item: r[ix.title], Expiry: e, 'Days left': dd, Qty: q, Status: dd < 0 ? 'Expired' : 'Near expiry' }); return; }
           m.units += q; m.sohRes += +String(r[ix.qty_reserved] ?? '').replace(/,/g, '') || 0; m.value += q * (PRICE.get(String(r[ix.sku])) || 0);
           (skus[w] = skus[w] || new Set()).add(r[ix.sku]); (locs[w] = locs[w] || new Set()).add(r[ix.location_code]); });
         WAREHOUSES.forEach((w) => { M[w].skus = skus[w] ? skus[w].size : 0; M[w].locs = locs[w] ? locs[w].size : 0; if (!PRICE.size) M[w].value = null; });
+        // deep rack stock near expiry while the same SKU also has newer stock (expiry beyond the near-expiry window) elsewhere
+        set0(['deepExp']);
+        const live = d.rows.filter((r) => String(r[ix.dataset] || 'Live') === 'Live' && M[r[ix.partner_warehouse_code]]).map((r) => { const e = String(r[ix.expiry_date] || '').slice(0, 10); return { w: r[ix.partner_warehouse_code], loc: String(r[ix.location_code] || ''), sku: String(r[ix.sku] || ''), pb: r[ix.pbarcode], title: r[ix.title], exp: /^\d{4}-\d{2}-\d{2}$/.test(e) ? e : '', qty: +String(r[ix.qty] ?? '').replace(/,/g, '') || 0 }; });
+        const newer = new Map(); live.forEach((l) => { if (l.exp && dayDiff(l.exp) > NEAR_EXPIRY_DAYS) { const k = l.w + '|' + l.sku; (newer.get(k) || newer.set(k, []).get(k)).push(l); } });
+        live.forEach((l) => { const m = l.loc.match(RACK); if (!m || !DEEP_LEVELS.includes(m[4]) || !l.exp) return; const dd = dayDiff(l.exp); if (dd > NEAR_EXPIRY_DAYS) return; const nw = newer.get(l.w + '|' + l.sku); if (!nw) return;
+          M[l.w].deepExp = (M[l.w].deepExp || 0) + l.qty;
+          add('deepExp', l.w, { 'Deep location': l.loc, Level: m[4], SKU: l.sku, Pbarcode: l.pb, Item: l.title, Expiry: l.exp, 'Days left': dd, Qty: l.qty, 'Newer stock (location · expiry · qty)': nw.slice(0, 4).map((x) => x.loc + ' · ' + x.exp + ' · ' + F(x.qty)).join('  |  ') + (nw.length > 4 ? '  | +' + (nw.length - 4) : '') }); });
         return { at: d.updated_at };
       }),
       run('stJobs', 'Stock take · pending incident jobs', async () => {
         const d = (await get('stocktake_snapshots?id=eq.1&select=updated_at,cols,rows'))[0]; if (!d) throw new Error('no data');
         const ix = idx(d.cols); set0(['stJobs', 'stOff']);
         d.rows.forEach((r) => { const w = WH_BY_CODE[String(r[ix.warehouse_code] || '').trim()] || r[ix.partner_warehouse_code]; const m = M[w]; if (!m) return; m.stJobs++;
-          const t = ms(String(r[ix.job_creation_date] || '').replace('T', ' ').slice(0, 19)); if (isNaN(t)) return; const h = Math.max(0, (now - t) / 36e5); m.stOld = Math.max(m.stOld || 0, h); if (h >= PDA_HOURS) m.stOff++; });
+          const t = ms(String(r[ix.job_creation_date] || '').replace('T', ' ').slice(0, 19)); if (isNaN(t)) return; const h = Math.max(0, (now - t) / 36e5); m.stOld = Math.max(m.stOld || 0, h); if (h >= PDA_HOURS) { m.stOff++; add('st8', w, { Job: r[ix.jobNr], Location: r[ix.job_location_code], Grouping: r[ix.grouping_key], Created: String(r[ix.job_creation_date] || '').replace('T', ' ').slice(0, 16), 'Age (hours)': Math.floor(h), Priority: r[ix.job_priority] }); } });
         return { at: d.updated_at };
       }),
       run('stLines', 'Stock take · job lines', async () => {
@@ -442,9 +495,10 @@ const REFRESH_MIN = 5;
       }),
       run('putaway', 'Putaway · open jobs', async () => {
         const d = (await get('stocktake_snapshots?id=eq.3&select=updated_at,cols,rows'))[0]; if (!d) throw new Error('no data');
-        const ix = idx(d.cols); set0(['paQty', 'paJobs', 'pa2d', 'paOld']);
+        const ix = idx(d.cols); set0(['paQty', 'paJobs', 'pa2d', 'paOld', 'paOpen', 'paOpenQty', 'paOpenOld']);
         d.rows.forEach((r) => { const m = M[r[ix.partner_warehouse_code]]; if (!m) return; const q = +r[ix.items_remaining] || 0; m.paQty += q; m.paJobs++;
-          const a = Math.floor(ageDays(r[ix.job_creation_date], now) || 0); m.paOld = Math.max(m.paOld, a); if (a > 2) m.pa2d += q; });
+          const a = Math.floor(ageDays(r[ix.job_creation_date], now) || 0); m.paOld = Math.max(m.paOld, a); if (a > 2) m.pa2d += q;
+          if (String(r[ix.job_status] || '').toLowerCase() === 'opened') { m.paOpen = (m.paOpen || 0) + 1; m.paOpenQty = (m.paOpenQty || 0) + q; m.paOpenOld = Math.max(m.paOpenOld || 0, a); add('open', r[ix.partner_warehouse_code], { Job: r[ix.job_nr], Container: r[ix.container_barcode], 'Process type': r[ix.process_type], User: String(r[ix.username] || '').split('@')[0], 'Opened at': String(r[ix.job_opened_at] || '').replace('T', ' ').slice(0, 16), Created: String(r[ix.job_creation_date] || '').replace('T', ' ').slice(0, 16), 'Age (days)': a, 'Remaining qty': q, 'Completed qty': +r[ix.items_completed] || 0, ASN: r[ix.asn_nr] }); } });
         return { at: d.updated_at };
       }),
       run('closed', 'Putaway · closed history', async () => {
@@ -459,8 +513,9 @@ const REFRESH_MIN = 5;
       }),
       run('res', 'Reservations', async () => {
         const d = (await get('stocktake_snapshots?id=eq.4&select=updated_at,cols,rows'))[0]; if (!d) throw new Error('no data');
-        const ix = idx(d.cols); set0(['rsQty', 'rs2d']);
-        d.rows.forEach((r) => { const m = M[r[ix.partner_warehouse_code]]; if (!m) return; const q = +r[ix.qty_reserved] || 0; m.rsQty += q; if ((ageDays(r[ix.reserved_since], now) || 0) > 2) m.rs2d += q; });
+        const ix = idx(d.cols); set0(['rsQty', 'rs2d', 'rsLines']);
+        d.rows.forEach((r) => { const m = M[r[ix.partner_warehouse_code]]; if (!m) return; const q = +r[ix.qty_reserved] || 0; const a = ageDays(r[ix.reserved_since], now) || 0; m.rsQty += q; if (a > 2) m.rs2d += q; m.rsLines = (m.rsLines || 0) + 1;
+          add('res', r[ix.partner_warehouse_code], { Reason: r[ix.reservation_reason] || '—', Location: r[ix.location_code], Barcode: r[ix.barcode], 'Reserved qty': q, 'Reserved since': String(r[ix.reserved_since] || '').replace('T', ' ').slice(0, 16), 'Age (days)': Math.floor(a), User: String(r[ix.user_mail] || '').split('@')[0] }); });
         return { at: d.updated_at };
       }),
       run('prod', 'Putaway productivity', async () => {
@@ -480,11 +535,12 @@ const REFRESH_MIN = 5;
         set0(['miQty', 'miLines', 'mi2d', 'miOld']); const seen = new Set();
         files.forEach((rows) => rows.forEach((r) => { const m = M[String(r.partner_warehouse_code || '').trim()]; if (!m) return;
           const k = Object.values(r).join('|'); if (seen.has(k)) return; seen.add(k);
-          const q = +r.qty || 0; const a = Math.floor(ageDays(r.marked_missing_at, now) || 0); m.miQty += q; m.miLines++; m.miOld = Math.max(m.miOld, a); if (a > 2) m.mi2d += q; }));
+          const q = +r.qty || 0; const a = Math.floor(ageDays(r.marked_missing_at, now) || 0); m.miQty += q; m.miLines++; m.miOld = Math.max(m.miOld, a); if (a > 2) m.mi2d += q;
+          const t = ms(r.marked_missing_at); add('miss', String(r.partner_warehouse_code).trim(), { Container: r.container_barcode, Pbarcode: r.pbarcode_canonical, 'Process type': r.process_type, Qty: q, 'Marked missing': isNaN(t) ? r.marked_missing_at : new Date(t).toLocaleString([], { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }), 'Age (days)': a, User: String(r.username || '').split('@')[0], ASN: r.asn_nr, Expiry: r.expiry_date }); }));
         return { at: d.updated_at };
       }),
     ]);
-    W = M; SRC = S; lastCheck = Date.now();
+    W = M; SRC = S; DET = DT; lastCheck = Date.now();
     buildAttention();
     const errs = Object.values(S).filter((s) => s.err).length;
     setLive(errs === Object.keys(S).length ? 'err' : 'ok', errs === Object.keys(S).length ? 'Load failed' : errs ? 'LIVE · ' + errs + ' source' + (errs > 1 ? 's' : '') + ' missing' : 'LIVE');
@@ -494,29 +550,37 @@ const REFRESH_MIN = 5;
 
   // ---------- rules ----------
   const acc = (m) => (m.stLines ? 100 * m.stZero / m.stLines : null);
+  const ORDER_K = ['exp', 'deepExp', 'adj', 'st8', 'miss', 'open', 'res'];
   const iph = (m) => (m.iphSlots ? Math.round(m.iphItems / m.iphSlots) : null);
   const RULES = [
-    { k: 'pa2d', text: 'Putaway open for more than 2 days', test: (m) => m.pa2d > 0, sev: (m) => (m.paOld > 7 ? 'high' : 'med'), size: (m) => m.pa2d,
-      say: (m) => [F(m.pa2d) + ' qty open in putaway for more than 2 days', F(m.paJobs) + (m.paJobs === 1 ? ' open job · ' : ' open jobs · ') + F(m.paQty) + ' qty open in total · oldest ' + m.paOld + ' days'], go: ['put', 'pend'], rule: 'Any putaway qty open for more than 2 days. Red when the oldest job is over 7 days.' },
-    { k: 'miQty', text: 'Missing putaway', test: (m) => m.miQty > 0, sev: (m) => (m.miOld > 7 ? 'high' : 'med'), size: (m) => m.miQty,
-      say: (m) => [F(m.miQty) + ' qty marked missing in putaway', F(m.miLines) + ' lines · ' + F(m.mi2d) + ' qty older than 2 days · oldest ' + m.miOld + ' days'], go: ['put', 'miss'], rule: 'Any qty marked missing. Red when the oldest line is over 7 days.' },
-    { k: 'stOff', text: 'Stock take off the PDA', test: (m) => m.stOff > 0, sev: (m) => (m.stOld > 24 ? 'high' : 'med'), size: (m) => m.stOff * 100,
-      say: (m) => [F(m.stOff) + ' incident stock take job' + (m.stOff === 1 ? '' : 's') + ' off the PDA (' + PDA_HOURS + ' h or older)', F(m.stJobs) + ' pending in total · oldest ' + Math.round(m.stOld) + ' h'], go: ['st', 'jobs'], rule: 'Pending incident stock take jobs ' + PDA_HOURS + ' hours or older, which no longer show on the PDA. Red when the oldest is over 24 hours.' },
-    { k: 'acc', text: 'Stock take accuracy', test: (m) => m.stLines >= 50 && acc(m) < ST_ACC_WARN, sev: (m) => (acc(m) < ST_ACC_BAD ? 'high' : 'med'), size: (m) => (m.stShortVal || 0) + 1,
-      say: (m) => ['Stock take accuracy ' + acc(m).toFixed(1) + '% (incident + full, since last month)', F(m.stLines - m.stZero) + ' of ' + F(m.stLines) + ' lines with a variance · short ' + F(m.stShort) + ' qty (EGP ' + money(m.stShortVal) + ') · excess ' + F(m.stExcess) + ' qty'], go: ['st', 'lines'], rule: 'Share of counted incident and full stock take lines with no variance, since the start of last month (as on the Stock take dashboard), from 50 lines up. Amber under ' + ST_ACC_WARN + '%, red under ' + ST_ACC_BAD + '%.' },
-    { k: 'expired', text: 'Expired stock', test: (m) => m.expired > 0, sev: () => 'high', size: (m) => m.expired,
-      say: (m) => [F(m.expired) + ' units past their expiry date in locations', F(m.nearExp) + ' more units expire within ' + NEAR_EXPIRY_DAYS + ' days'], go: ['soh', 'Expired'], rule: 'Any units past their expiry date in the expired / near-expiry stock.' },
-    { k: 'nearExp', text: 'Near expiry', test: (m) => m.nearExp > 0, sev: () => 'med', size: (m) => m.nearExp,
-      say: (m) => [F(m.nearExp) + ' units expire within ' + NEAR_EXPIRY_DAYS + ' days', 'From the expired / near-expiry stock on the SOH dashboard'], go: ['soh', 'Expired'], rule: 'Any units that expire within ' + NEAR_EXPIRY_DAYS + ' days.' },
-    { k: 'rs2d', text: 'Old reservations', test: (m) => m.rs2d > 0, sev: () => 'med', size: (m) => m.rs2d,
-      say: (m) => [F(m.rs2d) + ' qty reserved for more than 2 days', F(m.rsQty) + ' qty reserved in total'], go: ['put', 'res'], rule: 'Any qty reserved for more than 2 days.' },
-    { k: 'iph', text: 'Productivity today', test: (m) => m.iphSlots >= 2 && iph(m) < IPH_TARGET, sev: (m) => (iph(m) < 700 ? 'high' : 'med'), size: (m) => IPH_TARGET - iph(m),
-      say: (m) => ['Putaway IPH today ' + F(iph(m)) + ', target ' + F(IPH_TARGET), F(m.iphItems) + ' items · ' + F(m.iphUsers) + (m.iphUsers === 1 ? ' user · ' : ' users · ') + F(m.iphSlots) + ' user-hours (inbound)'], go: ['put', 'prod'], rule: 'Inbound items per user-hour today, from 2 user-hours up. Amber under ' + F(IPH_TARGET) + ', red under 700.' },
+    { k: 'exp', text: 'Expired & near expiry', go: ['soh', 'Expired'], rule: 'Stock past its expiry date or expiring within ' + NEAR_EXPIRY_DAYS + ' days (SOH expired / near-expiry pulls). Red when anything is already expired.',
+      test: (m) => m.expired + m.nearExp > 0, sev: (m) => (m.expired > 0 ? 'high' : 'med'), size: (m) => m.expired * 10 + m.nearExp,
+      say: (m) => [F(m.expired + m.nearExp) + ' units expired or expiring within ' + NEAR_EXPIRY_DAYS + ' days', F(m.expired) + ' expired · ' + F(m.nearExp) + ' near expiry'] },
+    { k: 'deepExp', text: 'Near expiry in deep, newer stock elsewhere', go: ['soh', 'd2f'], rule: 'Deep rack stock (levels 03–08) expiring within ' + NEAR_EXPIRY_DAYS + ' days while the same SKU also has stock with a later expiry: the older stock should be brought forward and picked first.',
+      test: (m) => (m.deepExp || 0) > 0, sev: () => 'high', size: (m) => m.deepExp * 5,
+      say: (m) => [F(m.deepExp) + ' near-expiry units in deep locations while newer stock is out', 'bring these forward before the newer stock (FEFO)'] },
+    { k: 'st8', text: 'Stock take over ' + PDA_HOURS + ' hours', go: ['st', 'jobs'], rule: 'Pending incident stock take jobs ' + PDA_HOURS + ' hours or older (off the PDA). Red when the oldest is over 24 hours.',
+      test: (m) => m.stOff > 0, sev: (m) => (m.stOld > 24 ? 'high' : 'med'), size: (m) => m.stOff * 3,
+      say: (m) => [F(m.stOff) + ' stock take job' + (m.stOff === 1 ? '' : 's') + ' pending over ' + PDA_HOURS + ' hours', F(m.stJobs) + ' pending in total · oldest ' + Math.round(m.stOld) + ' h'] },
+    { k: 'miss', text: 'Putaway missing', go: ['put', 'miss'], rule: 'Any qty marked missing in putaway. Red when the oldest line is over 7 days.',
+      test: (m) => m.miQty > 0, sev: (m) => (m.miOld > 7 ? 'high' : 'med'), size: (m) => m.miQty,
+      say: (m) => [F(m.miQty) + ' qty marked missing in putaway', F(m.miLines) + ' lines · ' + F(m.mi2d) + ' qty older than 2 days · oldest ' + m.miOld + ' days'] },
+    { k: 'open', text: 'Opened putaway', go: ['put', 'pend'], rule: 'Putaway jobs opened (started) and not closed. Red when one has been open over 2 days.',
+      test: (m) => (m.paOpen || 0) > 0, sev: (m) => (m.paOpenOld > 2 ? 'high' : 'med'), size: (m) => m.paOpenQty,
+      say: (m) => [F(m.paOpen) + ' opened putaway job' + (m.paOpen === 1 ? '' : 's') + ' · ' + F(m.paOpenQty) + ' qty still to put away', 'oldest ' + m.paOpenOld + ' days'] },
+    { k: 'res', text: 'Active reservations', go: ['put', 'res'], rule: 'Every active reservation, broken down by reason. Red when any qty has been reserved over 2 days.',
+      test: (m) => m.rsQty > 0, sev: (m) => (m.rs2d > 0 ? 'high' : 'med'), size: (m) => m.rsQty,
+      say: (m) => [F(m.rsQty) + ' qty reserved on ' + F(m.rsLines || 0) + ' lines', F(m.rs2d) + ' qty reserved over 2 days'] },
+    { k: 'adj', text: 'Net negative adjustments', go: ['soh', 'ADJ'], rule: 'SKUs whose net stock adjustment (positive − negative, all saved adjustments, force-closed excluded) is ' + F(ADJ_NEG_QTY) + '+ units or EGP ' + F(ADJ_NEG_VALUE) + '+ negative.',
+      test: (m) => (m.adjN || 0) > 0, sev: () => 'high', size: (m) => -(m.adjV || 0),
+      say: (m) => [F(m.adjN) + ' SKU' + (m.adjN === 1 ? '' : 's') + ' with a high net negative adjustment', 'net ' + F(Math.round(m.adjQ)) + ' units · EGP ' + money(m.adjV)] },
   ];
   function buildAttention() {
     ATT = [];
-    WAREHOUSES.forEach((w) => { const m = W[w]; RULES.forEach((r) => { let ok = false; try { ok = r.test(m); } catch (e) {} if (ok) ATT.push({ w, rule: r, sev: r.sev(m), size: r.size(m), say: r.say(m) }); }); });
+    WAREHOUSES.forEach((w) => { const m = W[w]; RULES.forEach((r) => { let ok = false; try { ok = r.test(m); } catch (e) {} if (ok) ATT.push({ w, rule: r, sev: r.sev(m), size: r.size(m), say: r.say(m), lines: (DET[r.k] && DET[r.k][w]) || [] }); }); });
     ATT.sort((a, b) => (a.sev === b.sev ? b.size - a.size : a.sev === 'high' ? -1 : 1));
+    ATT.forEach((a) => { if (a.rule.k === 'res') { const by = d3.rollups(a.lines, (v) => [d3.sum(v, (x) => x['Reserved qty']), v.length], (x) => x.Reason).sort((x, y) => y[1][0] - x[1][0]); a.chips = by.map(([r, [q, n]]) => r + ': ' + F(q) + ' qty · ' + F(n) + (n === 1 ? ' line' : ' lines')); a.lines.sort((x, y) => y['Reserved qty'] - x['Reserved qty']); }
+      if (a.rule.k === 'exp') a.lines.sort((x, y) => x['Days left'] - y['Days left']); if (a.rule.k === 'deepExp') a.lines.sort((x, y) => x['Days left'] - y['Days left']); if (a.rule.k === 'st8') a.lines.sort((x, y) => y['Age (hours)'] - x['Age (hours)']); if (a.rule.k === 'miss' || a.rule.k === 'open') a.lines.sort((x, y) => y['Age (days)'] - x['Age (days)']); });
   }
   const flagsOf = (w) => ATT.filter((a) => a.w === w);
   const cellCls = (w, k) => { const f = ATT.find((a) => a.w === w && a.rule.k === k); return f ? (f.sev === 'high' ? 'c-bad' : 'c-warn') : ''; };
@@ -570,18 +634,20 @@ const REFRESH_MIN = 5;
   const COLS = [
     { g: 'Stock on hand', k: 'value', l: 'Live value (EGP)', f: money },
     { g: 'Stock on hand', k: 'units', l: 'Live units' },
-    { g: 'Stock on hand', k: 'nearExp', l: 'Expiring ≤ 30 d', c: (w) => cellCls(w, 'nearExp') },
-    { g: 'Stock on hand', k: 'expired', l: 'Expired', c: (w) => cellCls(w, 'expired') },
+    { g: 'Stock on hand', k: 'nearExp', l: 'Expiring ≤ 30 d', c: (w) => cellCls(w, 'exp') },
+    { g: 'Stock on hand', k: 'expired', l: 'Expired', c: (w) => (W[w].expired > 0 ? 'c-bad' : '') },
     { g: 'Stock take', k: 'stJobs', l: 'Pending jobs' },
-    { g: 'Stock take', k: 'stOff', l: 'Off PDA (8 h+)', c: (w) => cellCls(w, 'stOff') },
-    { g: 'Stock take', k: 'acc', l: 'Accuracy', get: acc, f: (v) => v.toFixed(1) + '%', c: (w) => cellCls(w, 'acc') || (acc(W[w]) != null ? 'c-good' : '') },
+    { g: 'Stock take', k: 'stOff', l: 'Over 8 h', c: (w) => cellCls(w, 'st8') },
+    { g: 'Stock take', k: 'acc', l: 'Accuracy', get: acc, f: (v) => v.toFixed(1) + '%', c: (w) => (acc(W[w]) != null ? (acc(W[w]) < ST_ACC_BAD ? 'c-bad' : acc(W[w]) < ST_ACC_WARN ? 'c-warn' : 'c-good') : '') },
     { g: 'Stock take', k: 'stNetVal', l: 'Net variance (EGP)', f: money, c: (w) => (W[w].stNetVal < 0 ? 'c-warn' : '') },
     { g: 'Putaway', k: 'paQty', l: 'Open qty' },
-    { g: 'Putaway', k: 'pa2d', l: 'Open > 2 days', c: (w) => cellCls(w, 'pa2d') },
-    { g: 'Putaway', k: 'miQty', l: 'Missing qty', c: (w) => cellCls(w, 'miQty') },
+    { g: 'Putaway', k: 'paOpen', l: 'Opened jobs', c: (w) => cellCls(w, 'open') },
+    { g: 'Putaway', k: 'miQty', l: 'Missing qty', c: (w) => cellCls(w, 'miss') },
     { g: 'Putaway', k: 'clPB', l: 'Closed today (PB)' },
-    { g: 'Putaway', k: 'iph', l: 'IPH today', get: iph, c: (w) => cellCls(w, 'iph') || (iph(W[w]) != null ? 'c-good' : '') },
-    { g: 'Putaway', k: 'rs2d', l: 'Reserved > 2 days', c: (w) => cellCls(w, 'rs2d') },
+    { g: 'Putaway', k: 'iph', l: 'IPH today', get: iph, c: (w) => (iph(W[w]) != null ? (iph(W[w]) >= IPH_TARGET ? 'c-good' : 'c-warn') : '') },
+    { g: 'Putaway', k: 'rsQty', l: 'Reserved qty', c: (w) => cellCls(w, 'res') },
+    { g: 'Risk', k: 'adjN', l: 'Neg. adj SKUs', c: (w) => cellCls(w, 'adj') },
+    { g: 'Risk', k: 'deepExp', l: 'Deep near-exp units', c: (w) => cellCls(w, 'deepExp') },
   ];
   const valOf = (c, m) => (c.get ? c.get(m) : m[c.k]);
   function drawScorecard() {
@@ -602,14 +668,30 @@ const REFRESH_MIN = 5;
     tr.append(el('td', 'gs', '')); tb.append(tr);
     tbl.append(thead, tb);
   }
+  const LINES_SHOWN = 25;
   function drawAttention() {
     const box = $('#att'); const list = ATT.filter((a) => st.wh === 'All' || st.wh === a.w);
-    $('#attNote').textContent = lastCheck ? (list.length ? F(list.filter((a) => a.sev === 'high').length) + ' to act on now, ' + F(list.filter((a) => a.sev === 'med').length) + ' to watch. Most urgent first.' : '') : 'Loading…';
+    $('#attNote').textContent = lastCheck ? (list.length ? F(list.filter((a) => a.sev === 'high').length) + ' to act on now, ' + F(list.filter((a) => a.sev === 'med').length) + ' to watch. Open an item to see its lines; Export → "Needs attention" gives every line.' : '') : 'Loading…';
     if (!lastCheck) { box.replaceChildren(el('div', 'sk')); return; }
-    if (!list.length) { box.replaceChildren(el('div', 'msg', '🎉 Nothing breaks the rules for ' + (st.wh !== 'All' ? st.wh : 'any warehouse') + ' right now.')); }
-    else box.replaceChildren(...list.slice(0, 14).map((a) => { const r = el('div', 'ai ' + a.sev); r.dataset.go = a.rule.go.join('|'); r.dataset.wh = a.w; r.tabIndex = 0; r.setAttribute('role', 'button');
-      const t = el('div', 't', a.say[0]); t.append(el('small', '', a.say[1])); r.append(el('span', 'sv ' + a.sev), el('span', 'w', a.w), t, el('span', 'go', 'Open →')); return r; }));
-    if (list.length > 14) box.append(el('p', 'note', '+ ' + (list.length - 14) + ' more. Pick a warehouse above to see all of its items.'));
+    const miss = ['adjSum'].filter((k) => SRC[k] && SRC[k].err);
+    const notes = miss.map((k) => el('p', 'att-note', 'Net negative adjustments: ' + SRC[k].err + '.'));
+    if (!list.length) { box.replaceChildren(...notes, el('div', 'msg', '🎉 Nothing needs attention for ' + (st.wh !== 'All' ? st.wh : 'any warehouse') + ' right now.')); }
+    else box.replaceChildren(...notes, ...list.map((a) => {
+      const r = el('div', 'ai ' + a.sev);
+      const t = el('div', 't'); const k = el('span', 'k', a.rule.text); t.append(k, el('span', 'h', a.say[0]), el('small', '', a.say[1]));
+      const go = el('button', 'go', 'Open →'); go.type = 'button'; go.dataset.go = a.rule.go.join('|'); go.dataset.wh = a.w;
+      r.append(el('span', 'sv ' + a.sev), el('span', 'w', a.w), t, go);
+      if (a.chips && a.chips.length) { const c = el('div', 'aic'); a.chips.slice(0, 12).forEach((x) => c.append(el('span', 'rc', x))); r.append(c); }
+      if (a.lines.length) {
+        const d = el('details', 'ail'); const sm = el('summary', '', 'Show ' + (a.lines.length > LINES_SHOWN ? 'first ' + LINES_SHOWN + ' of ' : '') + F(a.lines.length) + ' line' + (a.lines.length === 1 ? '' : 's'));
+        const ex = el('button', 'btn ob xs', 'CSV'); ex.type = 'button'; ex.title = 'Export all lines of this item'; ex.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); download(new Blob([toCSV(a.lines.map((x) => ({ Warehouse: a.w, Check: a.rule.text, ...x })))], { type: 'text/csv;charset=utf-8' }), `Attention_${a.rule.k}_${a.w}_${stamp()}.csv`); });
+        sm.append(ex); d.append(sm);
+        d.addEventListener('toggle', () => { if (!d.open || d.querySelector('table')) return; const cols = Object.keys(a.lines[0]); const tb = el('table', 'mini'); const hr = el('tr'); cols.forEach((c) => hr.append(el('th', typeof a.lines[0][c] === 'number' ? 'num' : '', c))); const th = el('thead'); th.append(hr); const bd = el('tbody');
+          a.lines.slice(0, LINES_SHOWN).forEach((x) => { const tr = el('tr'); cols.forEach((c) => { const v = x[c]; tr.append(el('td', typeof v === 'number' ? 'num' : '', v == null || v === '' ? '—' : typeof v === 'number' ? F(v) : String(v))); }); bd.append(tr); });
+          tb.append(th, bd); const w = el('div', 'miniwrap'); w.append(tb); d.append(w); });
+        r.append(d);
+      }
+      return r; }));
     $('#rules').replaceChildren(...RULES.map((r) => { const li = el('li'); li.append(el('b', '', r.text + ': '), r.rule); return li; }));
   }
   const METRICS = [
@@ -645,7 +727,8 @@ const REFRESH_MIN = 5;
   // ---------- export ----------
   const stamp = () => isoDay(new Date()) + '_' + new Date().toTimeString().slice(0, 5).replace(':', '');
   const scoreRows = () => [...WAREHOUSES.map((w) => { const m = W[w]; const o = { Warehouse: w }; COLS.forEach((c) => { const v = valOf(c, m); o[c.g + ' · ' + c.l] = v == null ? '' : c.k === 'acc' ? Math.round(v * 10) / 10 : Math.round(v); }); o.Status = statusOf(w)[1]; return o; })];
-  const attRows = () => ATT.map((a) => ({ Warehouse: a.w, Severity: a.sev === 'high' ? 'Act now' : 'Watch', Item: a.say[0], Detail: a.say[1], Rule: a.rule.text, Dashboard: a.rule.link }));
+  const attRows = () => ATT.map((a) => ({ Warehouse: a.w, Severity: a.sev === 'high' ? 'Act now' : 'Watch', Check: a.rule.text, Item: a.say[0], Detail: a.say[1], Breakdown: (a.chips || []).join(' | '), Lines: a.lines.length }));
+  const attLines = (k) => ATT.filter((a) => (!k || a.rule.k === k) && (st.wh === 'All' || a.w === st.wh)).flatMap((a) => a.lines.map((x) => ({ Warehouse: a.w, Check: a.rule.text, ...x })));
   function toCSV(rows) { if (!rows.length) return ''; const cols = Object.keys(rows[0]); const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return '\uFEFF' + [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n'); }
   function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
   $('#exCsv').addEventListener('click', () => { if (!lastCheck) return; download(new Blob([toCSV(scoreRows())], { type: 'text/csv;charset=utf-8' }), `CAIID_scorecard_${stamp()}.csv`); });
@@ -653,6 +736,7 @@ const REFRESH_MIN = 5;
     if (!lastCheck) return; if (!window.XLSX) { alert('Excel export could not load. Check your connection and try again.'); return; }
     const wb = XLSX.utils.book_new(); const add = (name, rows) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Note: 'No rows' }]); const cols = Object.keys(rows[0] || { Note: '' }); ws['!cols'] = cols.map((c) => ({ wch: Math.min(60, Math.max(c.length + 2, ...rows.map((x) => String(x[c] ?? '').length + 1))) })); XLSX.utils.book_append_sheet(wb, ws, name); };
     add('Scorecard', scoreRows()); add('Needs attention', attRows());
+    RULES.forEach((r) => { const ls = attLines(r.k); if (ls.length) add(r.text.replace(/[^A-Za-z0-9 &]/g, '').slice(0, 31), ls); });
     add('Data freshness', Object.values(SRC).map((s) => ({ Source: s.label, Updated: s.at ? new Date(ms(s.at)).toLocaleString() : '', Problem: s.err || '' })));
     XLSX.writeFile(wb, `CAIID_command_center_${stamp()}.xlsx`);
   });
@@ -666,7 +750,7 @@ const REFRESH_MIN = 5;
   $('#att').addEventListener('keydown', (e) => { if (e.key === 'Enter') goFrom(e); });
   $('#sc').addEventListener('click', (e) => { const r = e.target.closest('tr[data-wh]'); if (r) toggleWh(r.dataset.wh); });
   $('#metric').addEventListener('change', (e) => { st.metric = e.target.value; drawCompare(); });
-  window.HUB = { setWh, getWh: () => st.wh, refresh: () => loadAll(), redraw: () => { if (lastCheck) drawCompare(); } };
+  window.HUB = { attLines, rules: () => RULES.map((r) => [r.k, r.text]), setWh, getWh: () => st.wh, refresh: () => loadAll(), redraw: () => { if (lastCheck) drawCompare(); } };
   const setHdr = () => document.documentElement.style.setProperty('--hdr', $('#hdr').offsetHeight + 'px');
   setHdr(); let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setHdr(); if (lastCheck) drawCompare(); }, 150); });
   render(); loadAll();
@@ -805,6 +889,7 @@ const REFRESH_MIN = 5;
     open: () => { load(false); draw(); },
     redraw: () => draw(),
     refresh: () => load(true),
+    exportAll: async () => { await load(false); if (!D) { alert('Could not load stock on hand: ' + err); return; } const keep = { ...st }; Object.assign(st, { all: true, aisle: 'All', prio: 'All', q: '', sort: 'walk' }); const r = out(); Object.assign(st, keep); if (!r.length) { alert('No deep rack lines found.'); return; } dl(new Blob([csv(r)], { type: 'text/csv;charset=utf-8' }), `Manual_D2F_all_${scope()}_${stamp()}.csv`); },
     print: () => { window.__printing = true; draw(); setTimeout(() => { window.print(); window.__printing = false; draw(); }, 50); },
   };
   $('#d2fAisle').addEventListener('change', (e) => { st.aisle = e.target.value; st.shown = 300; draw(); });
@@ -866,7 +951,9 @@ const REFRESH_MIN = 5;
   const close = () => { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
   btn.addEventListener('click', (e) => { e.stopPropagation(); list.hidden = !list.hidden; btn.setAttribute('aria-expanded', String(!list.hidden)); $('#exScopeTxt').textContent = wh() === 'All' ? 'All warehouses' : wh(); });
   document.addEventListener('click', (e) => { if (!e.target.closest('#exMenu')) close(); });
-  list.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); if (b.dataset.pdf) { close(); pdf(); return; } raw(b.dataset.raw, b); });
+  list.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); if (b.dataset.pdf) { close(); pdf(); return; }
+    if (b.dataset.att) { const rows = window.HUB ? window.HUB.attLines() : []; if (!rows.length) { alert('No attention lines yet (the overview is still loading, or nothing needs attention).'); return; } const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))]; const text = '\uFEFF' + [cols.map(esc).join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n'); dl(new Blob([text], { type: 'text/csv;charset=utf-8' }), `Needs_attention_${wh() === 'All' ? 'All' : wh()}_${stamp()}.csv`); close(); return; }
+    if (b.dataset.d2f) { if (window.D2F) { b.disabled = true; window.D2F.exportAll().finally(() => { b.disabled = false; close(); }); } return; } raw(b.dataset.raw, b); });
 })();
 </script>
 <script>
