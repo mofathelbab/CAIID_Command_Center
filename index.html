@@ -70,13 +70,13 @@ a{color:inherit}
 .grp-h a{margin-left:auto;color:var(--acc);font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap}
 .grp-h a:hover{text-decoration:underline}
 .nums{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-.num{background:var(--panel2);border:1px solid #eef0f4;border-radius:8px;padding:9px 11px;display:grid;gap:1px}
-.num .v{font-size:21px;font-weight:750;line-height:1.15;letter-spacing:-.01em;color:var(--fg)}
-.num .l{color:var(--fg2);font-size:12px;font-weight:600}
-.num .s{color:var(--muted);font-size:11.5px}
-.num.bad{background:var(--rbg);border-color:var(--rbd)} .num.bad .v{color:var(--r)}
-.num.warn{background:var(--obg);border-color:var(--obd)} .num.warn .v{color:var(--o)}
-.num.good{background:var(--gbg);border-color:var(--gbd)} .num.good .v{color:var(--g)}
+.nums>.num{background:var(--panel2);border:1px solid #eef0f4;border-radius:8px;padding:9px 11px;display:grid;gap:1px}
+.nums>.num .v{font-size:21px;font-weight:750;line-height:1.15;letter-spacing:-.01em;color:var(--fg)}
+.nums>.num .l{color:var(--fg2);font-size:12px;font-weight:600}
+.nums>.num .s{color:var(--muted);font-size:11.5px}
+.nums>.num.bad{background:var(--rbg);border-color:var(--rbd)} .nums>.num.bad .v{color:var(--r)}
+.nums>.num.warn{background:var(--obg);border-color:var(--obd)} .nums>.num.warn .v{color:var(--o)}
+.nums>.num.good{background:var(--gbg);border-color:var(--gbd)} .nums>.num.good .v{color:var(--g)}
 /* panels */
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:12px;align-items:start}
 .panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 15px;display:grid;gap:12px;align-content:start;min-width:0;box-shadow:var(--shadow);scroll-margin-top:190px}
@@ -156,6 +156,56 @@ details.rules b{color:var(--fg2)}
 .frames{position:relative}
 .frames iframe{display:block;width:100%;border:0;height:calc(100vh - var(--hdr,150px));background:var(--bg)}
 .ai{cursor:pointer}
+/* export menu */
+.menu{position:relative}
+.menu-list{position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;min-width:300px;box-shadow:0 12px 32px rgba(15,23,42,.18);z-index:40}
+.menu-list .mh{margin:6px 8px 2px;color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.menu-list .mh b{color:var(--acc);text-transform:none;letter-spacing:0}
+.menu-list button{appearance:none;border:0;background:none;color:var(--fg);font:inherit;font-size:13px;font-weight:600;text-align:left;padding:8px 10px;border-radius:7px;cursor:pointer}
+.menu-list button:hover{background:var(--accbg)}
+.menu-list button span{display:block;color:var(--muted);font-weight:400;font-size:11.5px}
+.menu-list button[disabled]{opacity:.5;cursor:wait}
+/* manual D2F */
+.d2k{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.d2bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.d2lbl{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg2);font-weight:600}
+.num-in{width:70px;padding:7px 8px;background-image:none}
+.d2q{flex:1 1 220px;background-image:none;padding-right:11px}
+.d2wrap{max-height:640px}
+.d2t th{background:#f8fafc;color:var(--muted);font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:8px 9px;text-align:left;white-space:nowrap;position:sticky;top:0;border-bottom:1px solid var(--line);z-index:1}
+.d2t th.num,.d2t td.num{text-align:right}
+.d2t td{padding:7px 9px;border-top:1px solid #eef0f4;white-space:nowrap;color:var(--fg2);vertical-align:top}
+.d2t tbody tr:nth-child(even){background:#fafbfc}
+.d2t tbody tr:hover{background:#fff5f5}
+.d2t .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.d2t .mono a{color:var(--b);text-decoration:none}
+.d2t .small{font-size:11px;color:var(--muted)}
+.d2t .b{font-weight:700;color:var(--fg)}
+.d2t .c-wh{font-weight:700;color:var(--fg)}
+.d2t .c-title{white-space:normal;min-width:200px;max-width:280px}
+.d2t .how{white-space:normal;min-width:180px;max-width:300px;font-size:12px}
+.d2t .how.topup{color:var(--g)} .d2t .how.empty{color:var(--b)} .d2t .how.full{color:var(--muted)}
+.pr{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid;white-space:nowrap}
+.pr.p1{background:var(--rbg);color:var(--r);border-color:var(--rbd)}
+.pr.p2{background:#f5f3ff;color:var(--p);border-color:#ddd6fe}
+.pr.p3{background:var(--obg);color:var(--o);border-color:var(--obd)}
+.pr.p4{background:#f1f5f9;color:#475569;border-color:#cbd5e1}
+.pr.p5{background:var(--gbg);color:var(--g);border-color:var(--gbd)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12.5px}
+@media print{
+  .top,.filters{position:static!important}
+  .tabs,.subbar,.top-r,.exbar,.d2bar,#refresh,.foot .btn{display:none!important}
+  body{background:#fff}.panel,.grp,.num{box-shadow:none!important}
+  .d2wrap,.tablewrap{max-height:none!important;overflow:visible!important}
+  .d2t th{position:static}
+  .d2t td,.d2t th{font-size:10px;padding:4px 5px}
+  .d2t .c-title,.d2t .how{min-width:0}
+  @page{size:A4 landscape;margin:10mm}
+}
+
+.panel>*,.wrap>*{min-width:0}
+.tablewrap{max-width:100%}
+.d2lbl{white-space:normal}
 </style>
 </head>
 <body>
@@ -172,6 +222,23 @@ details.rules b{color:var(--fg2)}
       </label>
       <span class="pill live" id="live"><span class="dot"></span><span id="liveTxt">Loading</span></span>
       <span class="pill">Checked <b id="checkedAt">—</b></span>
+      <div class="menu" id="exMenu">
+        <button class="btn ob" id="exBtn" type="button" aria-haspopup="true" aria-expanded="false">Export ▾</button>
+        <div class="menu-list" id="exList" hidden>
+          <p class="mh">Raw data · CSV · <b id="exScopeTxt">All warehouses</b></p>
+          <button type="button" data-raw="soh">Stock on hand<span>every SOH line: live, expired, near expiry, non-live</span></button>
+          <button type="button" data-raw="stJobs">Stock take · pending incident jobs</button>
+          <button type="button" data-raw="stLines">Stock take · job lines &amp; variance</button>
+          <button type="button" data-raw="putaway">Putaway · open jobs</button>
+          <button type="button" data-raw="closed">Putaway · closed jobs (35-day history)</button>
+          <button type="button" data-raw="missing">Putaway · missing lines</button>
+          <button type="button" data-raw="prod">Putaway · productivity (user, day, hour)</button>
+          <button type="button" data-raw="res">Reservations</button>
+          <button type="button" data-raw="prices">Prices (noon Minutes)</button>
+          <p class="mh">PDF</p>
+          <button type="button" data-pdf="1">PDF of this view<span>prints what is on screen, all rows · pick "Save as PDF"</span></button>
+        </div>
+      </div>
       <button class="btn yb" id="refresh" type="button">Refresh</button>
     </div>
   </div>
@@ -232,6 +299,34 @@ details.rules b{color:var(--fg2)}
       <div><h2 class="h">Data freshness</h2><p class="note">When each source was last refreshed by its bookmark. Amber after 30 minutes, red after 2 hours.</p></div>
     </div>
     <div class="fresh" id="freshList"></div>
+  </section>
+</main>
+<main class="wrap" id="view-d2f" hidden>
+  <div class="ovhead">
+    <div>
+      <p class="eyebrow">Stock on hand</p>
+      <h1 class="h1">Manual <span class="y">D2F</span> · deep to forward</h1>
+      <p class="note">Rack stock in deep levels 03–08 to move down to the forward pick levels 01–02 of the same bay and side (e.g. ID01-A03-39-03B → ID01-A03-39-01B). F0 shelves, SPR and pallet locations are ignored. Showing <b id="d2fScope" style="color:var(--acc)">All warehouses</b> · SOH updated <b id="d2fAt">—</b></p>
+    </div>
+    <div class="exbar"><button class="btn ob" id="d2fCsv" type="button">CSV</button><button class="btn ob" id="d2fPdf" type="button">PDF</button><button class="btn yb" id="d2fXlsx" type="button">Excel</button></div>
+  </div>
+  <section class="nums d2k" id="d2fKpis"></section>
+  <section class="panel">
+    <div class="d2bar">
+      <div class="chips" id="d2fPrio">
+        <button type="button" class="chip" data-p="All">All to move</button>
+        <button type="button" class="chip" data-p="1">No forward stock</button>
+        <button type="button" class="chip" data-p="2">FEFO</button>
+        <button type="button" class="chip" data-p="3">Low forward</button>
+        <button type="button" class="chip" data-p="4">Reserved</button>
+      </div>
+      <select class="in" id="d2fAisle" aria-label="Aisle"><option value="All">All aisles</option></select>
+      <select class="in" id="d2fSort" aria-label="Order"><option value="prio">Order: most urgent first</option><option value="walk">Order: walk path (aisle → bay → level)</option></select>
+      <label class="d2lbl">Low forward ≤ <input class="in num-in" id="d2fLow" type="number" min="0" value="6"> units</label>
+      <label class="d2lbl"><input type="checkbox" id="d2fAll"> Also show deep stock whose forward is fine</label>
+      <input class="in d2q" id="d2fQ" type="search" placeholder="Search SKU, pbarcode, item or location" aria-label="Search">
+    </div>
+    <div id="d2fBody"></div>
   </section>
 </main>
 <div class="frames" id="frames" hidden></div>
@@ -581,6 +676,200 @@ const REFRESH_MIN = 5;
 })();
 </script>
 <script>
+/* Manual D2F (deep to forward): stock in deep rack levels that should be moved down to the forward pick levels of the same bay.
+   Rack locations look like ID01-A03-39-01B: aisle A03, bay 39, level 01, side B (sub-bins like ID01-A02-01-01A-C are level 01).
+   Forward = levels 01-02, deep = levels 03-08, as agreed. Other location formats (F0 shelves, SPR, pallets) are ignored: pick face = rack levels 01-02 only. */
+(function () {
+  const SB_URL = 'https://zjqjdfbylnplwsavvonh.supabase.co';
+  const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpqcWpkZmJ5bG5wbHdzYXZ2b25oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDI1NzIsImV4cCI6MjEwNzQ3ODU3Mn0.KJxS5FHFpQz-eQGQzO8yI0il8uNPrjKfXAEBStfcmjk';
+  const FORWARD = ['01', '02'];
+  const DEEP = ['03', '04', '05', '06', '07', '08'];
+  const RACK = /^([A-Z]{2}\d{2})-([A-Z]\d{2})-(\d{2})-(\d{2})([A-Z])(?:-([A-Z]))?$/;
+  const H = { apikey: KEY, Authorization: 'Bearer ' + KEY };
+  const F = d3.format(','), $ = (s) => document.querySelector(s);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const pad = (n) => String(n).padStart(2, '0');
+  const isoDay = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const when = (t) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const PRIO = { 1: ['p1', 'No forward stock'], 2: ['p2', 'FEFO: deep expires first'], 3: ['p3', 'Low pick face'], 4: ['p4', 'Wait: reserved'], 5: ['p5', 'Forward stocked'] };
+  const st = { low: 6, all: false, aisle: 'All', prio: 'All', q: '', sort: 'prio', shown: 300 };
+  let D = null, at = null, busy = false, err = '';
+
+  async function load(force) {
+    if (busy) return; if (D && !force && Date.now() - D.loadedAt < 5 * 60000) { draw(); return; }
+    busy = true; err = ''; draw();
+    try {
+      const [s, p] = await Promise.all([
+        fetch(SB_URL + '/rest/v1/soh_snapshots?id=eq.1&select=updated_at,cols,rows', { headers: H, cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error('SOH answered ' + r.status); return r.json(); }),
+        fetch(SB_URL + '/rest/v1/stocktake_snapshots?id=eq.6&select=cols,rows', { headers: H, cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      ]);
+      const soh = s[0]; if (!soh) throw new Error('no SOH data saved yet');
+      const price = new Map(); if (p[0]) { const ix = Object.fromEntries(p[0].cols.map((c, i) => [c, i])); p[0].rows.forEach((r) => { const v = parseFloat(r[ix.price]); if (!isNaN(v)) price.set(String(r[ix.sku]), v); }); }
+      D = build(soh, price); D.loadedAt = Date.now(); at = soh.updated_at;
+    } catch (e) { err = e.message; }
+    busy = false; draw();
+  }
+
+  function build(soh, price) {
+    const ix = Object.fromEntries(soh.cols.map((c, i) => [c, i]));
+    const num = (v) => Number(String(v ?? '').replace(/,/g, '')) || 0;
+    const cols = new Map();      // wh|aisle|bay|side -> { fwd: Map(slot -> [lines]), deep: [lines], sub: bool }
+    const pick = new Map();      // wh|sku -> { qty, minExp, locs:Set }
+    const deep = [];
+    for (const r of soh.rows) {
+      if (String(r[ix.dataset] || 'Live') !== 'Live') continue;
+      const wh = r[ix.partner_warehouse_code], loc = String(r[ix.location_code] || '').trim(), sku = String(r[ix.sku] || '').trim(); if (!wh || !loc || !sku) continue;
+      const qty = num(r[ix.qty]), res = num(r[ix.qty_reserved]); const e = String(r[ix.expiry_date] || '').slice(0, 10); const exp = /^\d{4}-\d{2}-\d{2}$/.test(e) ? e : '';
+      const line = { wh, loc, sku, pb: String(r[ix.pbarcode] || '').trim(), title: r[ix.title] || '', fam: r[ix.family_code] || '', pt: String(r[ix.id_partner] ?? '').trim(), exp, qty, res, price: price.get(sku) ?? null };
+      const m = loc.match(RACK);
+      const isDeep = m && DEEP.includes(m[4]);
+      if (m) { const ck = wh + '|' + m[2] + '|' + m[3] + '|' + m[5]; let c = cols.get(ck); if (!c) { c = { wh, aisle: m[2], bay: m[3], side: m[5], base: m[1] + '-' + m[2] + '-' + m[3], fwd: new Map(), deep: [], sub: false }; cols.set(ck, c); }
+        if (m[6]) c.sub = true; line.aisle = m[2]; line.bay = m[3]; line.level = m[4]; line.side = m[5]; line.ck = ck;
+        if (isDeep) { c.deep.push(line); deep.push(line); } else if (FORWARD.includes(m[4])) { const slot = m[1] + '-' + m[2] + '-' + m[3] + '-' + m[4] + m[5]; (c.fwd.get(slot) || c.fwd.set(slot, []).get(slot)).push(line); } }
+      if (m && FORWARD.includes(m[4])) { const k = wh + '|' + sku; const o = pick.get(k) || { qty: 0, minExp: '', locs: new Set() }; o.qty += qty; if (exp && (!o.minExp || exp < o.minExp)) o.minExp = exp; o.locs.add(loc); pick.set(k, o); }
+    }
+    // empty forward slots: a known bay/side (it has stock at some level) whose level 01/02 slot is not in SOH
+    const empty = new Map(); // wh|aisle|side -> [{slot, bay}]
+    for (const c of cols.values()) { if (c.sub) continue; for (const lv of FORWARD) { const slot = c.base + '-' + lv + c.side; if (!c.fwd.has(slot)) { const k = c.wh + '|' + c.aisle + '|' + c.side; (empty.get(k) || empty.set(k, []).get(k)).push({ slot, bay: +c.bay, lv, used: false }); } } }
+    // tasks, most urgent first, so free slots go to the most urgent SKUs
+    const tasks = deep.map((l) => {
+      const pf = pick.get(l.wh + '|' + l.sku) || { qty: 0, minExp: '', locs: new Set() };
+      const prio = l.res > 0 ? 4 : pf.qty === 0 ? 1 : (l.exp && pf.minExp && l.exp < pf.minExp) ? 2 : pf.qty <= st.low ? 3 : 5;
+      return { ...l, pfQty: pf.qty, pfExp: pf.minExp, pfLocs: [...pf.locs].sort(), prio, move: Math.max(0, l.qty - l.res) };
+    }).sort((a, b) => a.prio - b.prio || a.wh.localeCompare(b.wh) || a.aisle.localeCompare(b.aisle) || a.bay.localeCompare(b.bay) || a.level.localeCompare(b.level));
+    for (const t of tasks) {
+      const c = cols.get(t.ck);
+      const same = [...c.fwd.entries()].find(([, ls]) => ls.some((x) => x.sku === t.sku));
+      if (same) { t.to = same[0]; t.how = 'Top up: same SKU already here'; t.kind = 'topup'; continue; }
+      const own = (empty.get(t.wh + '|' + t.aisle + '|' + t.side) || []).filter((x) => !x.used).sort((x, y) => Math.abs(x.bay - +t.bay) - Math.abs(y.bay - +t.bay) || x.lv.localeCompare(y.lv));
+      if (own.length) { const s2 = own[0]; s2.used = true; t.to = s2.slot; t.how = (s2.bay === +t.bay ? 'Empty forward slot in this bay' : 'Nearest empty forward slot, bay ' + pad(s2.bay)) + ' (not in SOH)'; t.kind = 'empty'; continue; }
+      const occ = [...c.fwd.entries()].map(([slot, ls]) => slot + ': ' + [...new Set(ls.map((x) => (x.title || x.sku).slice(0, 24)))].join(', '));
+      t.to = ''; t.kind = 'full'; t.how = occ.length ? 'Forward full · ' + occ.join(' | ') : 'No free forward slot found in this aisle';
+    }
+    const aisles = [...new Set(tasks.map((t) => t.aisle))].sort();
+    return { tasks, aisles, emptyN: [...empty.values()].reduce((n, a) => n + a.length, 0), cols: cols.size };
+  }
+
+  const view = () => { if (!D) return []; const q = st.q.trim().toLowerCase(); const wh = window.HUB ? window.HUB.getWh() : 'All';
+    let v = D.tasks.filter((t) => (st.all || t.prio < 5) && (wh === 'All' || t.wh === wh) && (st.aisle === 'All' || t.aisle === st.aisle) && (st.prio === 'All' || String(t.prio) === st.prio) && (!q || [t.sku, t.pb, t.title, t.loc, t.to].some((x) => String(x || '').toLowerCase().includes(q))));
+    if (st.sort === 'walk') v = v.slice().sort((a, b) => a.wh.localeCompare(b.wh) || a.aisle.localeCompare(b.aisle) || a.bay.localeCompare(b.bay) || a.side.localeCompare(b.side) || a.level.localeCompare(b.level));
+    return v; };
+  function rebuildPrio() { if (!D) return; D.tasks.forEach((t) => { t.prio = t.res > 0 ? 4 : t.pfQty === 0 ? 1 : (t.exp && t.pfExp && t.exp < t.pfExp) ? 2 : t.pfQty <= st.low ? 3 : 5; }); }
+
+  function draw() {
+    const root = $('#view-d2f'); if (!root || root.hidden) return;
+    $('#d2fAt').textContent = at ? when(at) : '—';
+    const wh = window.HUB ? window.HUB.getWh() : 'All';
+    $('#d2fScope').textContent = wh === 'All' ? 'All warehouses' : wh;
+    const box = $('#d2fBody');
+    if (busy && !D) { box.replaceChildren(el('div', 'sk')); return; }
+    if (err && !D) { box.replaceChildren(el('div', 'msg', 'Could not load stock on hand: ' + err)); return; }
+    if (!D) return;
+    const s = $('#d2fAisle'); if (s.options.length <= 1) D.aisles.forEach((a) => s.append(new Option('Aisle ' + a, a)));
+    const v = view(); const all = D.tasks.filter((t) => wh === 'All' || t.wh === wh);
+    const k = (rs) => ({ lines: rs.length, skus: new Set(rs.map((t) => t.wh + '|' + t.sku)).size, units: d3.sum(rs, (t) => t.move), value: d3.sum(rs, (t) => (t.price != null ? t.move * t.price : 0)) });
+    const need = all.filter((t) => t.prio < 5); const k1 = k(need);
+    const n = (p) => new Set(all.filter((t) => t.prio === p).map((t) => t.wh + '|' + t.sku)).size;
+    $('#d2fKpis').replaceChildren(...[
+      [F(k1.lines), 'Deep lines to move', F(k1.skus) + ' SKUs · ' + F(k1.units) + ' units movable', ''],
+      [F(n(1)), 'SKUs with no forward stock', 'only in deep levels 03–08', n(1) ? 'bad' : 'good'],
+      [F(n(2)), 'FEFO: deep expires first', 'older stock sits above newer', n(2) ? 'warn' : 'good'],
+      [F(n(3)), 'Low forward stock (≤ ' + st.low + ' units)', 'top up before it runs out', n(3) ? 'warn' : ''],
+      [F(n(4)), 'Waiting: reserved in deep', 'move after the reservation clears', ''],
+      [F(all.filter((t) => t.kind === 'empty').length), 'Tasks with an empty forward slot', F(D.emptyN) + ' empty forward slots found', ''],
+    ].map(([vv, l, sub, cls]) => { const d = el('div', 'num' + (cls ? ' ' + cls : '')); d.append(el('span', 'v', vv), el('span', 'l', l), el('span', 's', sub)); return d; }));
+    document.querySelectorAll('#d2fPrio [data-p]').forEach((b) => { const p = b.dataset.p; b.setAttribute('aria-pressed', String(st.prio === p)); const c = p === 'All' ? (st.all ? all : need).length : all.filter((t) => String(t.prio) === p).length; let x = b.querySelector('.n'); if (!x) { x = el('span', 'n'); b.append(x); } x.textContent = F(c); });
+    const tbl = el('table', 'd2t'); const hr = el('tr');
+    ['Priority', 'WH', 'From (deep)', 'Lvl', 'SKU', 'Pbarcode', 'Item', 'Expiry', 'Qty', 'Reserved', 'Movable', 'To (forward)', 'How', 'Forward qty (WH)', 'Forward locations'].forEach((h, i) => hr.append(el('th', [8, 9, 10, 13].includes(i) ? 'num' : '', h)));
+    const th = el('thead'); th.append(hr); const tb = el('tbody'); const lim = window.__printing ? v.length : st.shown;
+    v.slice(0, lim).forEach((t) => { const tr = el('tr'); const [pc, pl] = PRIO[t.prio];
+      const p = el('td'); p.append(el('span', 'pr ' + pc, pl)); tr.append(p);
+      tr.append(el('td', 'c-wh', t.wh), el('td', 'mono', t.loc), el('td', 'num', t.level));
+      const sk = el('td', 'mono'); const a = el('a', '', t.sku); a.href = 'https://minutes.noon.com/egypt-en/now-product/' + encodeURIComponent(t.sku) + '/'; a.target = '_blank'; a.rel = 'noopener'; sk.append(a); tr.append(sk);
+      tr.append(el('td', 'mono', t.pb), el('td', 'c-title', t.title), el('td', 'c-date', t.exp || '—'), el('td', 'num', F(t.qty)), el('td', 'num' + (t.res ? ' c-warn' : ''), F(t.res)), el('td', 'num b', F(t.move)));
+      tr.append(el('td', 'mono ' + (t.kind === 'full' ? 'c-mut' : 'b'), t.to || '—'), el('td', 'how ' + t.kind, t.how), el('td', 'num' + (t.pfQty === 0 ? ' c-bad' : ''), F(t.pfQty)), el('td', 'mono small', t.pfLocs.slice(0, 3).join(', ') + (t.pfLocs.length > 3 ? ' +' + (t.pfLocs.length - 3) : '')));
+      tb.append(tr); });
+    if (!v.length) { const tr = el('tr'); const td = el('td', '', 'No deep stock needs moving for these filters.'); td.colSpan = 15; td.style.color = 'var(--muted)'; tr.append(td); tb.append(tr); }
+    tbl.append(th, tb); const wrap = el('div', 'tablewrap d2wrap'); wrap.append(tbl);
+    const foot = el('div', 'foot'); foot.append(el('span', '', v.length ? 'Showing ' + F(Math.min(lim, v.length)) + ' of ' + F(v.length) + ' deep lines · ' + F(d3.sum(v, (t) => t.move)) + ' units movable (move what the forward slot holds)' : ''));
+    if (v.length > lim) { const m = el('button', 'btn', 'Show 300 more'); m.type = 'button'; m.onclick = () => { st.shown += 300; draw(); }; foot.append(m); }
+    box.replaceChildren(wrap, foot);
+  }
+  const out = () => view().map((t) => ({ Priority: PRIO[t.prio][1], Warehouse: t.wh, Aisle: t.aisle, Bay: t.bay, Side: t.side, 'From (deep)': t.loc, Level: t.level, SKU: t.sku, Pbarcode: t.pb, Item: t.title, Family: t.fam, 'ID partner': t.pt, Expiry: t.exp, Qty: t.qty, Reserved: t.res, 'Movable qty (qty - reserved)': t.move, 'Price (EGP)': t.price ?? '', 'Movable value (EGP)': t.price != null ? Math.round(t.move * t.price) : '', 'To (forward)': t.to, How: t.how, 'Forward qty (warehouse, levels 01-02)': t.pfQty, 'Forward earliest expiry': t.pfExp, 'Forward locations': t.pfLocs.join(' ') }));
+  const stamp = () => isoDay(new Date()) + '_' + new Date().toTimeString().slice(0, 5).replace(':', '');
+  const scope = () => { const w = window.HUB ? window.HUB.getWh() : 'All'; return w === 'All' ? 'All' : w; };
+  function csv(rows) { const c = Object.keys(rows[0]); const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return '\uFEFF' + [c.join(','), ...rows.map((r) => c.map((k) => esc(r[k])).join(','))].join('\n'); }
+  function dl(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+
+  window.D2F = {
+    open: () => { load(false); draw(); },
+    redraw: () => draw(),
+    refresh: () => load(true),
+    print: () => { window.__printing = true; draw(); setTimeout(() => { window.print(); window.__printing = false; draw(); }, 50); },
+  };
+  $('#d2fAisle').addEventListener('change', (e) => { st.aisle = e.target.value; st.shown = 300; draw(); });
+  $('#d2fSort').addEventListener('change', (e) => { st.sort = e.target.value; draw(); });
+  $('#d2fLow').addEventListener('change', (e) => { st.low = Math.max(0, +e.target.value || 0); rebuildPrio(); draw(); });
+  $('#d2fAll').addEventListener('change', (e) => { st.all = e.target.checked; st.shown = 300; draw(); });
+  $('#d2fPrio').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) { st.prio = st.prio === b.dataset.p ? 'All' : b.dataset.p; st.shown = 300; draw(); } });
+  let qt; $('#d2fQ').addEventListener('input', (e) => { clearTimeout(qt); qt = setTimeout(() => { st.q = e.target.value; st.shown = 300; draw(); }, 200); });
+  $('#d2fCsv').addEventListener('click', () => { const r = out(); if (!r.length) { alert('No D2F lines for these filters.'); return; } dl(new Blob([csv(r)], { type: 'text/csv;charset=utf-8' }), `Manual_D2F_${scope()}_${stamp()}.csv`); });
+  $('#d2fXlsx').addEventListener('click', () => { const r = out(); if (!r.length) { alert('No D2F lines for these filters.'); return; } if (!window.XLSX) { alert('Excel export could not load.'); return; } const wb = XLSX.utils.book_new(); const ws = XLSX.utils.json_to_sheet(r); ws['!cols'] = Object.keys(r[0]).map((c) => ({ wch: Math.min(40, Math.max(c.length + 2, ...r.slice(0, 300).map((x) => String(x[c] ?? '').length + 1))) })); XLSX.utils.book_append_sheet(wb, ws, 'Manual D2F'); XLSX.writeFile(wb, `Manual_D2F_${scope()}_${stamp()}.xlsx`); });
+  $('#d2fPdf').addEventListener('click', () => window.D2F.print());
+})();
+</script>
+<script>
+/* Export menu: raw data of every source as CSV (follows the Warehouse dropdown), and a PDF of the view on screen. */
+(function () {
+  const SB_URL = 'https://zjqjdfbylnplwsavvonh.supabase.co';
+  const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpqcWpkZmJ5bG5wbHdzYXZ2b25oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDI1NzIsImV4cCI6MjEwNzQ3ODU3Mn0.KJxS5FHFpQz-eQGQzO8yI0il8uNPrjKfXAEBStfcmjk';
+  const H = { apikey: KEY, Authorization: 'Bearer ' + KEY };
+  const $ = (s) => document.querySelector(s);
+  const get = async (path) => { const r = await fetch(SB_URL + '/rest/v1/' + path, { headers: H, cache: 'no-store' }); if (!r.ok) throw new Error('Supabase answered ' + r.status); return r.json(); };
+  const snap = async (id) => { const d = (await get('stocktake_snapshots?id=eq.' + id + '&select=cols,rows'))[0]; if (!d) throw new Error('no data saved yet'); return d; };
+  const parts = async (meta, partsTable) => { const m = (await get(meta))[0]; if (!m || !m.batch) throw new Error('no data saved yet'); const ps = await get(partsTable + '?batch=eq.' + encodeURIComponent(m.batch) + '&select=part,cols,rows&order=part'); if (ps.length !== m.parts) throw new Error('being refreshed right now, try again in a minute'); return { cols: ps[0] ? ps[0].cols : [], rows: ps.flatMap((p) => p.rows) }; };
+  const files = (d) => { if (!(d.cols.length === 1 && d.cols[0] === 'csv')) return d; const cols = [], rows = [], seen = new Set(); d.rows.forEach((f) => { const t = d3.csvParse(String(f[0] || '').replace(/^\uFEFF/, '')); t.columns.forEach((c) => { if (!cols.includes(c)) cols.push(c); }); t.forEach((r) => { const k = JSON.stringify(r); if (seen.has(k)) return; seen.add(k); rows.push(r); }); }); return { cols, rows: rows.map((r) => cols.map((c) => r[c] ?? '')) }; };
+  const SRC = {
+    soh: { name: 'SOH', load: async () => (await get('soh_snapshots?id=eq.1&select=cols,rows'))[0] },
+    stJobs: { name: 'StockTake_pending_jobs', load: () => snap(1) },
+    stLines: { name: 'StockTake_job_lines', load: () => parts('stocktake_lines_snapshots?id=eq.1&select=batch,parts', 'stocktake_lines_parts') },
+    putaway: { name: 'Putaway_open_jobs', load: () => snap(3) },
+    closed: { name: 'Putaway_closed_jobs', load: () => parts('putaway_closed_snapshots?id=eq.1&select=batch,parts', 'putaway_closed_parts') },
+    missing: { name: 'Putaway_missing', load: async () => files(await snap(7)) },
+    prod: { name: 'Putaway_productivity', load: async () => { const d = files(await snap(5)); const i = d.cols.indexOf('putaway_items'); return i < 0 ? { cols: d.cols, rows: [] } : d; } },
+    res: { name: 'Reservations', load: () => snap(4) },
+    prices: { name: 'Prices', load: () => snap(6), noWh: true },
+  };
+  const wh = () => (window.HUB ? window.HUB.getWh() : 'All');
+  const esc = (v) => { const s = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()); };
+  function dl(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+  async function raw(key, btn) {
+    const s = SRC[key]; const old = btn.firstChild.textContent; btn.disabled = true; btn.firstChild.textContent = 'Preparing ' + old + '…';
+    try {
+      const d = await s.load(); if (!d) throw new Error('no data saved yet');
+      const w = wh(); const wi = d.cols.indexOf('partner_warehouse_code');
+      const rows = !s.noWh && w !== 'All' && wi >= 0 ? d.rows.filter((r) => r[wi] === w) : d.rows;
+      if (!rows.length) throw new Error('no rows' + (w !== 'All' ? ' for ' + w : ''));
+      const text = '\uFEFF' + [d.cols.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
+      dl(new Blob([text], { type: 'text/csv;charset=utf-8' }), `${s.name}_${s.noWh || w === 'All' ? 'All' : w}_${stamp()}.csv`);
+    } catch (e) { alert('Could not export ' + old + ': ' + e.message); }
+    btn.disabled = false; btn.firstChild.textContent = old;
+  }
+  function pdf() {
+    const c = window.SHELL ? window.SHELL.current() : { tab: 'overview' };
+    if (c.tab === 'soh' && c.view === 'd2f' && window.D2F) { window.D2F.print(); return; }
+    if (c.frame) { const w = c.frame.contentWindow; w.__printing = true; w.focus(); w.print(); setTimeout(() => { w.__printing = false; }, 500); return; }
+    window.print();
+  }
+  const list = $('#exList'), btn = $('#exBtn');
+  const close = () => { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); list.hidden = !list.hidden; btn.setAttribute('aria-expanded', String(!list.hidden)); $('#exScopeTxt').textContent = wh() === 'All' ? 'All warehouses' : wh(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#exMenu')) close(); });
+  list.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); if (b.dataset.pdf) { close(); pdf(); return; } raw(b.dataset.raw, b); });
+})();
+</script>
+<script>
 /* Consolidated shell: one page, four tabs. The three detailed dashboards run inside this page (same origin), restyled,
    and follow the one Warehouse dropdown. Their own data loading, filters and exports are unchanged. */
 (function () {
@@ -588,7 +877,7 @@ const REFRESH_MIN = 5;
   const WH = ['CAIID01', 'CAIID02', 'CAIID03', 'CAIID04', 'CAIID05', 'CAIID06', 'CAIID07'];
   const VIEWS = {
     overview: { label: 'Jump to', list: [['scorecard', 'Scorecard'], ['attention', 'Needs attention'], ['compare', 'Compare'], ['fresh', 'Data freshness']] },
-    soh: { label: 'View', list: [['Live', 'Live stock'], ['Expired', 'Expired & near expiry'], ['Non-live', 'Non-live locations'], ['ADJ', 'Adjustments']] },
+    soh: { label: 'View', list: [['Live', 'Live stock'], ['Expired', 'Expired & near expiry'], ['Non-live', 'Non-live locations'], ['ADJ', 'Adjustments'], ['consol', 'Consolidation plan'], ['d2f', 'Manual D2F']] },
     st: { label: 'View', list: [['jobs', 'Pending jobs'], ['lines', 'Job lines & variance']] },
     put: { label: 'View', list: [['pend', 'Pendencies'], ['res', 'Reservations'], ['prod', 'Productivity'], ['miss', 'Missing putaway']] },
   };
@@ -620,7 +909,7 @@ const REFRESH_MIN = 5;
   }
   async function applyView(k) {
     const v = S.view[k];
-    if (k === 'soh') { const d = await ready(k, '#dsChips button[data-ds]'); if (!d) return; const b = d.querySelector('#dsChips button[data-ds="' + v + '"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); }
+    if (k === 'soh') { if (v === 'd2f') return; const d = await ready(k, '#dsChips button[data-ds]'); if (!d) return; const ds = v === 'consol' ? 'Live' : v; const b = d.querySelector('#dsChips button[data-ds="' + ds + '"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); if (v === 'consol') { await sleep(300); const t = d.querySelector('#consol'); if (t) t.scrollIntoView({ block: 'start' }); } else d.defaultView.scrollTo(0, 0); }
     if (k === 'put') { const d = await ready(k, '.modes [data-mode]'); if (!d) return; const b = d.querySelector('.modes [data-mode="' + v + '"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); d.defaultView.scrollTo(0, 0); }
     if (k === 'st') { const d = await ready(k, v === 'lines' ? '#linesec' : '#warehouses'); if (!d) return; const t = d.querySelector(v === 'lines' ? '#linesec' : '#warehouses'); if (v === 'lines') t.scrollIntoView({ block: 'start' }); else d.defaultView.scrollTo(0, 0); }
   }
@@ -634,22 +923,26 @@ const REFRESH_MIN = 5;
     if (view && tab !== 'overview' && VIEWS[tab].list.some((x) => x[0] === view)) S.view[tab] = view;
     S.tab = tab;
     document.querySelectorAll('#tabs .tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-    $('#view-overview').hidden = tab !== 'overview'; $('#frames').hidden = tab === 'overview';
+    const d2f = tab === 'soh' && S.view.soh === 'd2f';
+    $('#view-overview').hidden = tab !== 'overview'; $('#view-d2f').hidden = !d2f; $('#frames').hidden = tab === 'overview' || d2f;
     Object.entries(S.frames).forEach(([k, f]) => { f.hidden = k !== tab; });
     drawViews();
-    if (tab !== 'overview') { frame(tab); applyWh(tab); applyView(tab); window.scrollTo(0, 0); }
+    if (d2f) { window.scrollTo(0, 0); if (window.D2F) window.D2F.open(); }
+    else if (tab !== 'overview') { frame(tab); applyWh(tab); applyView(tab); window.scrollTo(0, 0); }
     else if (view) { const t = document.getElementById(view); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     if (!noHash) history.replaceState(null, '', '#' + tab + (tab !== 'overview' ? '/' + S.view[tab] : ''));
     setTimeout(() => document.documentElement.style.setProperty('--hdr', $('#hdr').offsetHeight + 'px'), 0);
   }
   $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('.tab'); if (b) show(b.dataset.tab); });
   $('#views').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; if (S.tab === 'overview') { const t = document.getElementById(b.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } show(S.tab, b.dataset.v); });
-  $('#refresh').addEventListener('click', () => { if (S.tab === 'overview') { if (window.HUB) window.HUB.refresh(); return; } const d = docOf(S.tab); const b = d && d.querySelector('#refresh'); if (b) b.click(); });
+  $('#refresh').addEventListener('click', () => { if (S.tab === 'overview') { if (window.HUB) window.HUB.refresh(); return; } if (S.tab === 'soh' && S.view.soh === 'd2f') { if (window.D2F) window.D2F.refresh(); return; } const d = docOf(S.tab); const b = d && d.querySelector('#refresh'); if (b) b.click(); });
   window.SHELL = {
     go: (tab, view) => show(tab, view),
-    onWh: (w) => { S.wh = w; Object.keys(S.frames).forEach(applyWh); },
+    onWh: (w) => { S.wh = w; Object.keys(S.frames).forEach(applyWh); if (window.D2F) window.D2F.redraw(); },
+    current: () => ({ tab: S.tab, view: S.tab === 'overview' ? '' : S.view[S.tab], frame: S.tab !== 'overview' && !(S.tab === 'soh' && S.view.soh === 'd2f') ? S.frames[S.tab] : null }),
   };
   window.addEventListener('resize', () => document.documentElement.style.setProperty('--hdr', $('#hdr').offsetHeight + 'px'));
+  window.addEventListener('hashchange', () => { const [t, v] = decodeURIComponent(location.hash.slice(1)).split('/'); if (t && (t !== S.tab || (v && v !== S.view[t]))) show(t, v, true); });
   const [t0, v0] = decodeURIComponent(location.hash.slice(1)).split('/');
   show(t0 || 'overview', v0, true);
 })();
