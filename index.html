@@ -231,6 +231,9 @@ table.mini td{padding:5px 8px;border-top:1px solid #eef0f4;white-space:nowrap;co
 table.mini .num{text-align:right}
 .att-note{margin:0;padding:8px 12px;border-radius:8px;background:var(--obg);border:1px solid var(--obd);color:var(--o);font-size:12.5px;font-weight:600}
 @media print{.ail{display:block}.ail summary .btn{display:none}}
+
+#tabSel{min-width:160px;font-weight:700}
+.subbar{border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -242,6 +245,14 @@ table.mini .num{text-align:right}
       <p class="sub">Stock on hand · stock take · putaway · CAIID01 to CAIID07</p>
     </div>
     <div class="top-r">
+      <label class="whpick"><span>Dashboard</span>
+        <select class="in" id="tabSel" aria-label="Dashboard">
+          <option value="overview">Overview</option>
+          <option value="soh">Stock on hand</option>
+          <option value="st">Stock take</option>
+          <option value="put">Putaway</option>
+        </select>
+      </label>
       <label class="whpick"><span>Warehouse</span>
         <select class="in" id="whSel" aria-label="Warehouse"></select>
       </label>
@@ -270,12 +281,6 @@ table.mini .num{text-align:right}
       <button class="btn yb" id="refresh" type="button">Refresh</button>
     </div>
   </div>
-  <nav class="tabs" id="tabs" aria-label="Dashboards">
-    <button type="button" class="tab" data-tab="overview">Overview</button>
-    <button type="button" class="tab" data-tab="soh">Stock on hand</button>
-    <button type="button" class="tab" data-tab="st">Stock take</button>
-    <button type="button" class="tab" data-tab="put">Putaway</button>
-  </nav>
   <div class="subbar" id="subbar"><span class="sublbl" id="subLbl">View</span><div class="chips" id="views" role="group" aria-label="View"></div></div>
 </header>
 
@@ -433,16 +438,23 @@ const REFRESH_MIN = 5;
     await Promise.all([
       run('adj', 'Stock adjustments (lookup only)', async () => { const r = await fetch(SB_URL + '/rest/v1/rpc/adj_info', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store' }); if (!r.ok) throw new Error('answered ' + r.status); const j = await r.json(); const i = (j && j[0]) || null; if (!i || !i.updated_at) throw new Error('no data yet'); return { at: i.updated_at, note: F(i.row_count || 0) + ' lines' }; }),
       run('adjSum', 'Adjustments · net per SKU', async () => {
-        const r = await fetch(SB_URL + '/rest/v1/rpc/adj_summary', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_from: null }), cache: 'no-store' });
-        if (r.status === 404) throw new Error('run adj_summary.sql in Supabase once');
-        if (!r.ok) throw new Error('answered ' + r.status);
+        const rpcJ = (fn, body) => fetch(SB_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), cache: 'no-store' });
+        const r = await rpcJ('adj_summary', { p_from: null });
+        if (r.status === 404) throw new Error('run adj_summary.sql (v2) in Supabase once');
+        if (!r.ok) { const t = await r.text(); throw new Error(/57014|timeout/.test(t) ? 'run the new adj_summary.sql (v2) in Supabase once' : 'answered ' + r.status); }
+        // totals are saved in Supabase; rebuild them in the background when newer adjustments were uploaded
+        let info = null, adjAt = null;
+        try { info = await (await rpcJ('adj_summary_info')).json(); } catch (e) {}
+        try { const j = await (await rpcJ('adj_info')).json(); adjAt = j && j[0] && j[0].updated_at; } catch (e) {}
+        const refAt = info && info.refreshed_at;
+        if (adjAt && (!refAt || Date.parse(refAt) < Date.parse(adjAt))) rpcJ('adj_summary_refresh').catch(() => {});
         const rows = await r.json(); const TT = new Map(); if (SOH) { const ix = idx(SOH.cols); SOH.rows.forEach((x) => { const pb = String(x[ix.pbarcode] ?? '').trim(); if (pb && !TT.has(pb)) TT.set(pb, [x[ix.sku], x[ix.title]]); }); }
         set0(['adjN', 'adjQ', 'adjV']);
         rows.forEach((x) => { const w = String(x.warehouse || '').trim(); const m = M[w]; if (!m) return; const nq = +x.net_qty || 0, nv = +x.net_value || 0; if (!(nq <= -ADJ_NEG_QTY || nv <= -ADJ_NEG_VALUE)) return;
           m.adjN = (m.adjN || 0) + 1; m.adjQ = (m.adjQ || 0) + nq; m.adjV = (m.adjV || 0) + nv; const bc = String(x.barcode || '').trim(); const t = TT.get(bc) || TT.get(bc.replace(/^0+/, '')) || ['', ''];
           add('adj', w, { Barcode: bc, SKU: t[0], Item: t[1], 'Net qty': Math.round(nq), 'Net value (EGP)': Math.round(nv), 'Negative qty': Math.round(+x.neg_qty || 0), 'Positive qty': Math.round(+x.pos_qty || 0), 'Negative value (EGP)': Math.round(+x.neg_value || 0), Lines: +x.lines || 0, 'Last adjustment': String(x.last_posted || '').replace('T', ' ').slice(0, 16) }); });
         Object.values(DT.adj || {}).forEach((a) => a.sort((x, y) => x['Net value (EGP)'] - y['Net value (EGP)']));
-        return { note: F(rows.length) + ' barcodes with adjustments' };
+        return { at: refAt || undefined, note: F(rows.length) + ' barcodes with a net negative adjustment' + (adjAt && refAt && Date.parse(refAt) < Date.parse(adjAt) ? ' · updating to the newest upload' : '') };
       }),
       run('soh', 'Stock on hand', async () => {
         const d = SOH; if (!d) throw new Error(SOHERR || 'no data');
@@ -1023,7 +1035,7 @@ function d2fRows(tasks) {
     if (!VIEWS[tab]) tab = 'overview';
     if (view && tab !== 'overview' && VIEWS[tab].list.some((x) => x[0] === view)) S.view[tab] = view;
     S.tab = tab;
-    document.querySelectorAll('#tabs .tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    $('#tabSel').value = tab;
     const d2f = tab === 'soh' && S.view.soh === 'd2f';
     $('#view-overview').hidden = tab !== 'overview'; $('#view-d2f').hidden = !d2f; $('#frames').hidden = tab === 'overview' || d2f;
     Object.entries(S.frames).forEach(([k, f]) => { f.hidden = k !== tab; });
@@ -1034,7 +1046,7 @@ function d2fRows(tasks) {
     if (!noHash) history.replaceState(null, '', '#' + tab + (tab !== 'overview' ? '/' + S.view[tab] : ''));
     setTimeout(() => document.documentElement.style.setProperty('--hdr', $('#hdr').offsetHeight + 'px'), 0);
   }
-  $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('.tab'); if (b) show(b.dataset.tab); });
+  $('#tabSel').addEventListener('change', (e) => show(e.target.value));
   $('#views').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; if (S.tab === 'overview') { const t = document.getElementById(b.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } show(S.tab, b.dataset.v); });
   $('#refresh').addEventListener('click', () => { if (S.tab === 'overview') { if (window.HUB) window.HUB.refresh(); return; } if (S.tab === 'soh' && S.view.soh === 'd2f') { if (window.D2F) window.D2F.refresh(); return; } const d = docOf(S.tab); const b = d && d.querySelector('#refresh'); if (b) b.click(); });
   window.SHELL = {
