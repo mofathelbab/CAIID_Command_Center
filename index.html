@@ -234,6 +234,21 @@ table.mini .num{text-align:right}
 
 #tabSel{min-width:160px;font-weight:700}
 .subbar{border-top:1px solid var(--line)}
+/* drill-down: click a scorecard number */
+.sc td.dd{cursor:pointer}
+.sc td.dd:hover{background:#fff0f1!important;box-shadow:inset 0 -2px 0 var(--acc)}
+.sc td.dd.dd-on{background:var(--accbg)!important;box-shadow:inset 0 0 0 2px var(--acc)}
+.sc tr.tot td.dd:hover{background:#fff0f1}
+.dr-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dr-bar .d2q{flex:1 1 240px}
+.dr-sum{display:flex;flex-wrap:wrap;gap:8px}
+.dr-sum .pill b{color:var(--acc)}
+#drillBody .tablewrap{max-height:560px}
+#drillBody table.dt th{background:#f8fafc;color:var(--muted);font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:8px 9px;text-align:left;white-space:nowrap;position:sticky;top:0;border-bottom:1px solid var(--line);z-index:1}
+#drillBody table.dt th.num,#drillBody table.dt td.num{text-align:right}
+#drillBody table.dt td{padding:6px 9px;border-top:1px solid #eef0f4;white-space:nowrap;color:var(--fg2);max-width:340px;overflow:hidden;text-overflow:ellipsis}
+#drillBody table.dt tbody tr:nth-child(even){background:#fafbfc}
+#drillBody table.dt tbody tr:hover{background:#fff5f5}
 </style>
 </head>
 <body>
@@ -306,6 +321,20 @@ table.mini .num{text-align:right}
     </div>
     <div class="tablewrap"><table class="sc" id="sc"></table></div>
   </section>
+
+    <section class="panel" id="drill" hidden>
+      <div class="ph">
+        <div class="ico" style="--ic:var(--accbg);--icc:var(--acc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16"/></svg></div>
+        <div><h2 class="h" id="drillTitle">Raw data</h2><p class="note" id="drillNote"></p></div>
+        <div class="exbar" style="margin-left:auto"><button class="btn ob" id="drillCsv" type="button">CSV</button><button class="btn" id="drillClose" type="button">Close</button></div>
+      </div>
+      <div class="dr-bar">
+        <input class="in d2q" id="drillQ" type="search" placeholder="Search in these lines" aria-label="Search raw lines">
+        <label class="d2lbl" id="drillOnlyWrap" hidden><input type="checkbox" id="drillOnly"> Only lines with variance</label>
+      </div>
+      <div class="dr-sum" id="drillSum"></div>
+      <div id="drillBody"></div>
+    </section>
 
     <section class="panel" id="attention">
       <div class="ph">
@@ -388,7 +417,8 @@ const REFRESH_MIN = 5;
   const $ = (s) => document.querySelector(s);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const H = { apikey: SB_READ_KEY, Authorization: 'Bearer ' + SB_READ_KEY };
-  const get = async (path) => { const r = await fetch(SB_URL + '/rest/v1/' + path, { headers: H, cache: 'no-store' }); if (!r.ok) throw new Error('answered ' + r.status); return r.json(); };
+  let CN = null, CACHE = {};   // raw answers of the last load, used by the click-to-see-raw-data panel
+  const get = async (path) => { const r = await fetch(SB_URL + '/rest/v1/' + path, { headers: H, cache: 'no-store' }); if (!r.ok) throw new Error('answered ' + r.status); const j = await r.json(); if (CN) CN[path] = j; return j; };
   const pad = (n) => String(n).padStart(2, '0');
   const isoDay = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const ms = (s) => { s = String(s || '').trim(); return s ? Date.parse(s.replace(' ', 'T')) : NaN; };
@@ -412,6 +442,7 @@ const REFRESH_MIN = 5;
 
   // ---------- loading ----------
   async function loadAll() {
+    CN = {};
     setLive('busy', Object.keys(W).length ? 'Checking' : 'Loading');
     const now = Date.now(), today = isoDay(new Date());
     const M = Object.fromEntries(WAREHOUSES.map((w) => [w, blank()]));
@@ -552,7 +583,7 @@ const REFRESH_MIN = 5;
         return { at: d.updated_at };
       }),
     ]);
-    W = M; SRC = S; DET = DT; lastCheck = Date.now();
+    W = M; SRC = S; DET = DT; lastCheck = Date.now(); CACHE = CN || CACHE; CN = null;
     buildAttention();
     const errs = Object.values(S).filter((s) => s.err).length;
     setLive(errs === Object.keys(S).length ? 'err' : 'ok', errs === Object.keys(S).length ? 'Load failed' : errs ? 'LIVE · ' + errs + ' source' + (errs > 1 ? 's' : '') + ' missing' : 'LIVE');
@@ -606,7 +637,7 @@ const REFRESH_MIN = 5;
   function render() {
     $('#checkedAt').textContent = lastCheck ? new Date(lastCheck).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
     $('#selName').textContent = st.wh !== 'All' ? st.wh : 'All warehouses';
-    drawChips(); drawKpis(); drawScorecard(); drawAttention(); drawCompare(); drawFresh();
+    drawChips(); drawKpis(); drawScorecard(); drawDrill(); drawAttention(); drawCompare(); drawFresh();
   }
   function drawChips() {
     const s2 = $('#whSel'); if (!s2.options.length) { s2.append(new Option('All warehouses', 'All')); WAREHOUSES.forEach((w) => s2.append(new Option(w, w))); }
@@ -673,10 +704,10 @@ const REFRESH_MIN = 5;
     const tb = el('tbody');
     WAREHOUSES.forEach((w) => { const m = W[w]; const tr = el('tr', st.wh === w ? 'sel' : ''); tr.dataset.wh = w; tr.title = 'Pick ' + w + ' everywhere';
       tr.append(el('td', 'whc', w));
-      COLS.forEach((c, i) => { const v = valOf(c, m); const td = el('td', (i === 0 || COLS[i - 1].g !== c.g ? 'gs ' : '') + (v == null ? 'c-mut' : (c.c ? c.c(w) : '')), show(v, c.f)); tr.append(td); });
+      COLS.forEach((c, i) => { const v = valOf(c, m); const td = el('td', (i === 0 || COLS[i - 1].g !== c.g ? 'gs ' : '') + (v == null ? 'c-mut' : (c.c ? c.c(w) : '')), show(v, c.f)); if (v != null) { td.classList.add('dd'); td.dataset.k = c.k; td.dataset.w = w; td.title = 'Click to see the raw data behind this number'; if (DR.k === c.k && DR.w === w) td.classList.add('dd-on'); } tr.append(td); });
       const [s, l] = statusOf(w); const sd = el('td', 'gs'); sd.append(el('span', 'st ' + s, l)); tr.append(sd); tb.append(tr); });
     const t = sumOf(WAREHOUSES); const tr = el('tr', 'tot'); tr.append(el('td', '', 'Total'));
-    COLS.forEach((c, i) => { const v = c.k === 'acc' ? (t.stLines ? 100 * t.stZero / t.stLines : null) : c.k === 'iph' ? (t.iphSlots ? Math.round(t.iphItems / t.iphSlots) : null) : t[c.k]; tr.append(el('td', i === 0 || COLS[i - 1].g !== c.g ? 'gs' : '', show(v, c.f))); });
+    COLS.forEach((c, i) => { const v = c.k === 'acc' ? (t.stLines ? 100 * t.stZero / t.stLines : null) : c.k === 'iph' ? (t.iphSlots ? Math.round(t.iphItems / t.iphSlots) : null) : t[c.k]; const td = el('td', i === 0 || COLS[i - 1].g !== c.g ? 'gs' : '', show(v, c.f)); if (v != null) { td.classList.add('dd'); td.dataset.k = c.k; td.dataset.w = 'All'; td.title = 'Click to see the raw data behind this number (all warehouses)'; if (DR.k === c.k && DR.w === 'All') td.classList.add('dd-on'); } tr.append(td); });
     tr.append(el('td', 'gs', '')); tb.append(tr);
     tbl.append(thead, tb);
   }
@@ -753,6 +784,129 @@ const REFRESH_MIN = 5;
     XLSX.writeFile(wb, `CAIID_command_center_${stamp()}.xlsx`);
   });
 
+
+  // ---------- click a scorecard number -> the raw lines behind it ----------
+  const DR = { w: null, k: null, q: '', only: false, shown: 300, cache: null };
+  const numv = (x) => { const n = Number(String(x == null ? '' : x).replace(/,/g, '')); return isFinite(n) ? n : 0; };
+  const cget = (prefix) => { const key = Object.keys(CACHE).find((k) => k.startsWith(prefix)); return key ? CACHE[key] : null; };
+  const rowObjs = (d) => (d ? d.rows.map((r) => Object.fromEntries(d.cols.map((c, i) => [c, r[i]]))) : []);
+  const whOf = (w) => (w === 'All' ? WAREHOUSES : [w]);
+  const detLines = (k, w) => whOf(w).flatMap((x) => ((DET[k] && DET[k][x]) || []).map((l) => ({ Warehouse: x, ...l })));
+  const priceMap = () => { const d = (cget('stocktake_snapshots?id=eq.6&') || [])[0]; const m = new Map(); if (d) { const ix = idx(d.cols); d.rows.forEach((r) => { const p = parseFloat(r[ix.price]); if (!isNaN(p)) m.set(String(r[ix.sku]), p); }); } return m; };
+  const sohRows = () => (cget('soh_snapshots?id=eq.1&') || [])[0];
+  const sohLookup = () => { if (DR.cache && DR.cache.soh) return DR.cache.soh; const d = sohRows(); const m = new Map(); if (d) { const ix = idx(d.cols); d.rows.forEach((r) => { const pb = String(r[ix.pbarcode] ?? '').trim(); if (pb && !m.has(pb)) { const v = [r[ix.sku], r[ix.title]]; m.set(pb, v); m.set('~' + pb.replace(/^0+/, ''), v); } }); } (DR.cache = DR.cache || {}).soh = m; return m; };
+
+  // each entry: title, source label, how to build the rows, which column to total, default sort
+  const DRL = {
+    value:   { t: 'Live stock lines · value', sum: 'Value (EGP)', sort: ['Value (EGP)', -1], build: (w) => liveLines(w) },
+    units:   { t: 'Live stock lines · units', sum: 'Qty', sort: ['Qty', -1], build: (w) => liveLines(w) },
+    nearExp: { t: 'Expiring within ' + NEAR_EXPIRY_DAYS + ' days', sum: 'Qty', sort: ['Days left', 1], build: (w) => detLines('exp', w).filter((x) => x.Status === 'Near expiry') },
+    expired: { t: 'Expired stock', sum: 'Qty', sort: ['Days left', 1], build: (w) => detLines('exp', w).filter((x) => x.Status === 'Expired') },
+    stJobs:  { t: 'Pending incident stock take jobs', sort: ['Age (hours)', -1], build: (w) => stJobLines(w) },
+    stOff:   { t: 'Stock take jobs over ' + PDA_HOURS + ' hours', sort: ['Age (hours)', -1], build: (w) => detLines('st8', w) },
+    acc:     { t: 'Counted stock take lines (accuracy)', sum: 'Variance', sort: ['Variance', 1], only: false, build: (w) => stCountedLines(w) },
+    stNetVal:{ t: 'Stock take variance lines (net variance value)', sum: 'Variance value (EGP)', sort: ['Variance value (EGP)', 1], only: true, build: (w) => stCountedLines(w) },
+    paQty:   { t: 'Open putaway jobs', sum: 'items_remaining', sort: ['items_remaining', -1], build: (w) => paOpenLines(w) },
+    paOpen:  { t: 'Opened putaway jobs', sort: null, build: (w) => detLines('open', w) },
+    miQty:   { t: 'Missing putaway lines', sum: 'Qty', sort: ['Qty', -1], build: (w) => detLines('miss', w) },
+    clPB:    { t: 'Putaway jobs closed today', sum: 'items_completed', sort: ['items_completed', -1], build: (w) => closedTodayLines(w) },
+    iph:     { t: 'Inbound putaway productivity today (user · hour)', sum: 'putaway_items', sort: ['putaway_items', -1], build: (w) => prodLines(w) },
+    rsQty:   { t: 'Active reservations', sum: 'Reserved qty', sort: ['Reserved qty', -1], build: (w) => detLines('res', w) },
+    adjN:    { t: 'SKUs with a high net negative adjustment', sum: 'Net qty', sort: ['Net value (EGP)', 1], build: (w) => detLines('adj', w) },
+    deepExp: { t: 'Near expiry in deep locations, newer stock elsewhere', sum: 'Qty', sort: ['Days left', 1], build: (w) => detLines('deepExp', w) },
+  };
+  function liveLines(w) {
+    const d = sohRows(); if (!d) return []; const ix = idx(d.cols); const P = priceMap(); const out = [];
+    d.rows.forEach((r) => { const wh = r[ix.partner_warehouse_code]; if (w !== 'All' && wh !== w) return; if (!M0(wh)) return;
+      const ds = String(r[ix.dataset] || '').trim(); if (ds === 'Non-live' || ds === 'Expired' || ds === 'Near Expiry') return;
+      const q = numv(r[ix.qty]); const p = P.get(String(r[ix.sku]));
+      out.push({ Warehouse: wh, Location: r[ix.location_code], Zone: r[ix.zone_code] || '', SKU: r[ix.sku], Pbarcode: r[ix.pbarcode], Item: r[ix.title], 'ID partner': r[ix.id_partner] || '', Expiry: String(r[ix.expiry_date] || '').slice(0, 10), Qty: q, Reserved: numv(r[ix.qty_reserved]), 'Price (EGP)': p == null ? '' : p, 'Value (EGP)': p == null ? 0 : Math.round(q * p * 100) / 100 }); });
+    return out;
+  }
+  const M0 = (wh) => WAREHOUSES.includes(wh);
+  function stJobLines(w) {
+    const d = (cget('stocktake_snapshots?id=eq.1&') || [])[0]; if (!d) return []; const ix = idx(d.cols); const now = Date.now(); const out = [];
+    d.rows.forEach((r) => { const wh = WH_BY_CODE[String(r[ix.warehouse_code] || '').trim()] || r[ix.partner_warehouse_code]; if (!M0(wh) || (w !== 'All' && wh !== w)) return;
+      const t = ms(String(r[ix.job_creation_date] || '').replace('T', ' ').slice(0, 19));
+      out.push({ Warehouse: wh, Job: r[ix.jobNr], Location: r[ix.job_location_code], Grouping: r[ix.grouping_key], Priority: r[ix.job_priority], Status: r[ix.job_status], Created: String(r[ix.job_creation_date] || '').replace('T', ' ').slice(0, 16), 'Age (hours)': isNaN(t) ? '' : Math.max(0, Math.floor((now - t) / 36e5)), User: r[ix.username] || '' }); });
+    return out;
+  }
+  function stCountedLines(w) {
+    const ps = Object.keys(CACHE).filter((k) => k.startsWith('stocktake_lines_parts?')).flatMap((k) => CACHE[k]); const P = priceMap(); const L = sohLookup();
+    const dn = new Date(); const mFrom = isoDay(new Date(dn.getFullYear(), dn.getMonth() - 1, 1)), mTo = isoDay(new Date(dn.getFullYear(), dn.getMonth() + 1, 0));
+    const nrm = (x) => String(x == null ? '' : x).toLowerCase().replace(/[^a-z]/g, ''); const out = [];
+    ps.forEach((p) => { const ix = idx(p.cols); const g = (r, c) => (ix[c] == null ? '' : r[ix[c]]); p.rows.forEach((r) => {
+      const gp = nrm(g(r, 'grouping_key')); if (!gp.includes('incident') && !gp.includes('full')) return;
+      const sn = nrm(g(r, 'job_status') || g(r, 'status')); const stt = sn.includes('confirm') ? 'Pending confirmation' : sn.startsWith('closed') ? 'Closed' : ''; if (!stt) return;
+      const day = String(g(r, 'job_creation_date') || '').slice(0, 10); if (day && (day < mFrom || day > mTo)) return;
+      const wh = g(r, 'partner_warehouse_code'); if (!M0(wh) || (w !== 'All' && wh !== w)) return;
+      const qv = g(r, 'qty_variance'); const sys = numv(g(r, 'system_qty')), scan = numv(g(r, 'scanned_qty')); const v = qv !== '' && qv != null ? numv(qv) : scan - sys;
+      const bc = String(g(r, 'pbarcode_canonical') || g(r, 'barcode') || '').trim(); const it = L.get(bc) || L.get('~' + bc.replace(/^0+/, '')) || ['', '']; const pr = it[0] ? P.get(String(it[0])) : null;
+      out.push({ Warehouse: wh, Job: g(r, 'job_nr') || g(r, 'jobNr'), Grouping: g(r, 'grouping_key'), Status: stt, Location: g(r, 'job_location_code') || g(r, 'location_code'), Barcode: bc, SKU: it[0], Item: it[1], 'System qty': sys, 'Scanned qty': scan, Variance: v, 'Price (EGP)': pr == null ? '' : pr, 'Variance value (EGP)': pr == null ? 0 : Math.round(v * pr * 100) / 100, Created: String(g(r, 'job_creation_date') || '').replace('T', ' ').slice(0, 16), User: g(r, 'username') || '' }); }); });
+    return out;
+  }
+  function paOpenLines(w) {
+    const d = (cget('stocktake_snapshots?id=eq.3&') || [])[0]; if (!d) return []; const ix = idx(d.cols); const now = Date.now(); const out = [];
+    d.rows.forEach((r) => { const wh = r[ix.partner_warehouse_code]; if (!M0(wh) || (w !== 'All' && wh !== w)) return; const o = { Warehouse: wh }; d.cols.forEach((c, i) => { if (c !== 'partner_warehouse_code') o[c] = c === 'items_remaining' || c === 'items_completed' ? numv(r[i]) : r[i] == null ? '' : r[i]; }); o['Age (days)'] = Math.floor(ageDays(r[ix.job_creation_date], now) || 0); out.push(o); });
+    return out;
+  }
+  function closedTodayLines(w) {
+    const ps = Object.keys(CACHE).filter((k) => k.startsWith('putaway_closed_parts?')).flatMap((k) => CACHE[k]); const today = isoDay(new Date()); const out = [];
+    ps.forEach((p) => { const ix = idx(p.cols); p.rows.forEach((r) => { const wh = r[ix.partner_warehouse_code]; if (!M0(wh) || (w !== 'All' && wh !== w)) return; const t = ms(r[ix.job_closed_at]); if (isNaN(t) || isoDay(new Date(t)) !== today) return;
+      const o = { Warehouse: wh }; p.cols.forEach((c, i) => { if (c !== 'partner_warehouse_code') o[c] = c === 'items_completed' || c === 'items_remaining' ? numv(r[i]) : r[i] == null ? '' : r[i]; }); out.push(o); }); });
+    return out;
+  }
+  function prodLines(w) {
+    const d = (cget('stocktake_snapshots?id=eq.5&') || [])[0]; const files = csvFiles(d, ['partner_warehouse_code', 'username', 'putaway_items']); const today = isoDay(new Date()); const seen = new Set(); const out = [];
+    files.forEach((rows) => rows.forEach((r) => { const wh = String(r.partner_warehouse_code || '').trim(); if (!M0(wh) || (w !== 'All' && wh !== w)) return;
+      if (String(r.process_type || '').trim().toLowerCase() !== 'inbound' || String(r.day || '').slice(0, 10) !== today || r.hour === '' || r.hour == null) return;
+      const k = [wh, r.username, r.day, r.hour, r.putaway_items].join('|'); if (seen.has(k)) return; seen.add(k);
+      const o = { Warehouse: wh }; Object.keys(r).forEach((c) => { if (c !== 'partner_warehouse_code') o[c] = c === 'putaway_items' ? numv(r[c]) : r[c]; }); out.push(o); }));
+    return out;
+  }
+
+  function drillData() {
+    const cfg = DRL[DR.k]; if (!cfg) return null;
+    if (!DR.cache || DR.cache.key !== DR.w + '|' + DR.k + '|' + lastCheck) { const rows = cfg.build(DR.w); DR.cache = { ...(DR.cache || {}), key: DR.w + '|' + DR.k + '|' + lastCheck, rows }; }
+    let rows = DR.cache.rows; const q = DR.q.trim().toLowerCase();
+    if (DR.only && rows.length && 'Variance' in rows[0]) rows = rows.filter((r) => r.Variance !== 0);
+    if (q) rows = rows.filter((r) => Object.values(r).some((v) => String(v == null ? '' : v).toLowerCase().includes(q)));
+    if (cfg.sort && rows.length && cfg.sort[0] in rows[0]) { const [c, dir] = cfg.sort; rows = rows.slice().sort((a, b) => { const x = a[c], y = b[c]; const c0 = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y)); return c0 * dir; }); }
+    return { cfg, rows };
+  }
+  function openDrill(w, k) {
+    if (DR.w === w && DR.k === k && !$('#drill').hidden) { closeDrill(); return; }
+    DR.w = w; DR.k = k; DR.q = ''; DR.shown = 300; DR.cache = { soh: DR.cache && DR.cache.soh }; $('#drillQ').value = '';
+    DR.only = !!DRL[k].only; $('#drillOnly').checked = DR.only; $('#drillOnlyWrap').hidden = !(k === 'acc' || k === 'stNetVal');
+    $('#drill').hidden = false; drawScorecard(); drawDrill(); $('#drill').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function closeDrill() { DR.k = null; DR.w = null; $('#drill').hidden = true; drawScorecard(); }
+  function drawDrill() {
+    if (!DR.k) { $('#drill').hidden = true; return; }
+    const col = COLS.find((c) => c.k === DR.k); const d = drillData(); if (!d) return;
+    $('#drillTitle').textContent = (DR.w === 'All' ? 'All warehouses' : DR.w) + ' · ' + (col ? col.l : DR.k) + ' · raw data';
+    const total = DR.cache.rows.length, rows = d.rows, cfg = d.cfg;
+    const sc = valOf(col, DR.w === 'All' ? sumOf(WAREHOUSES) : W[DR.w]);
+    $('#drillNote').textContent = cfg.t + ' · scorecard shows ' + (sc == null ? '—' : show(sc, col.f)) + ' · data as of ' + (lastCheck ? new Date(lastCheck).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—') + '. Click the same number again to close.';
+    const sum = $('#drillSum'); sum.replaceChildren(); const pill = (l, v) => { const p = el('span', 'pill'); p.append(l + ' ', el('b', '', v)); sum.append(p); };
+    pill('Lines', F(rows.length) + (rows.length !== total ? ' of ' + F(total) : ''));
+    if (cfg.sum && rows.length && cfg.sum in rows[0]) { const t = d3.sum(rows, (r) => numv(r[cfg.sum])); pill('Total ' + cfg.sum, F(Math.round(t * 100) / 100)); }
+    const box = $('#drillBody');
+    if (!rows.length) { box.replaceChildren(el('div', 'msg', total ? 'No lines match the search.' : 'No raw lines for this number' + (SRC && Object.values(SRC).some((s) => s.err) ? ' (a data source failed to load, see Data freshness).' : '.'))); return; }
+    const cols = Object.keys(rows[0]); const isNum = (c) => typeof rows[0][c] === 'number';
+    const tbl = el('table', 'dt'); const hr = el('tr'); cols.forEach((c) => hr.append(el('th', isNum(c) ? 'num' : '', c))); const th = el('thead'); th.append(hr);
+    const tb = el('tbody'); const lim = DR.shown;
+    rows.slice(0, lim).forEach((r) => { const tr = el('tr'); cols.forEach((c) => { const v = r[c]; const td = el('td', isNum(c) ? 'num' : '', v == null || v === '' ? '—' : typeof v === 'number' ? (Number.isInteger(v) ? F(v) : d3.format(',.2f')(v)) : String(v)); if (typeof v === 'string' && v.length > 40) td.title = v; tr.append(td); }); tb.append(tr); });
+    tbl.append(th, tb); const wrap = el('div', 'tablewrap'); wrap.append(tbl);
+    const foot = el('div', 'foot'); foot.append(el('span', '', 'Showing ' + F(Math.min(lim, rows.length)) + ' of ' + F(rows.length) + ' lines'));
+    if (rows.length > lim) { const m = el('button', 'btn', 'Show 300 more'); m.type = 'button'; m.onclick = () => { DR.shown += 300; drawDrill(); }; foot.append(m); }
+    box.replaceChildren(wrap, foot);
+  }
+  $('#drillClose').addEventListener('click', closeDrill);
+  let drT; $('#drillQ').addEventListener('input', (e) => { clearTimeout(drT); drT = setTimeout(() => { DR.q = e.target.value; DR.shown = 300; drawDrill(); }, 200); });
+  $('#drillOnly').addEventListener('change', (e) => { DR.only = e.target.checked; DR.shown = 300; drawDrill(); });
+  $('#drillCsv').addEventListener('click', () => { const d = drillData(); if (!d || !d.rows.length) { alert('No lines to export.'); return; } download(new Blob([toCSV(d.rows)], { type: 'text/csv;charset=utf-8' }), `CAIID_raw_${DR.k}_${DR.w}_${stamp()}.csv`); });
+
   // ---------- controls ----------
   const setWh = (w, quiet) => { st.wh = WAREHOUSES.includes(w) ? w : 'All'; render(); if (!quiet && window.SHELL) window.SHELL.onWh(st.wh); };
   const toggleWh = (w) => setWh(st.wh === w ? 'All' : w);
@@ -760,7 +914,7 @@ const REFRESH_MIN = 5;
   const goFrom = (e) => { const t = e.target.closest('[data-go]'); if (!t || !window.SHELL) return; const [tab, view] = t.dataset.go.split('|'); if (t.dataset.wh) setWh(t.dataset.wh); window.SHELL.go(tab, view); };
   $('#kpis').addEventListener('click', goFrom); $('#att').addEventListener('click', goFrom);
   $('#att').addEventListener('keydown', (e) => { if (e.key === 'Enter') goFrom(e); });
-  $('#sc').addEventListener('click', (e) => { const r = e.target.closest('tr[data-wh]'); if (r) toggleWh(r.dataset.wh); });
+  $('#sc').addEventListener('click', (e) => { const c = e.target.closest('td.dd'); if (c) { openDrill(c.dataset.w, c.dataset.k); return; } const r = e.target.closest('tr[data-wh]'); if (r) toggleWh(r.dataset.wh); });
   $('#metric').addEventListener('change', (e) => { st.metric = e.target.value; drawCompare(); });
   window.HUB = { attLines, rules: () => RULES.map((r) => [r.k, r.text]), setWh, getWh: () => st.wh, refresh: () => loadAll(), redraw: () => { if (lastCheck) drawCompare(); } };
   const setHdr = () => document.documentElement.style.setProperty('--hdr', $('#hdr').offsetHeight + 'px');
