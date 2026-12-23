@@ -251,6 +251,7 @@ table.mini .num{text-align:right}
 #drillBody table.dt tbody tr:hover{background:#fff5f5}
 /* Command Center extras */
 .nums.xk{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+#view-hist #history>.ph{display:none}
 .wy{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin:1px 4px 1px 0;border:1px solid transparent;white-space:nowrap}
 .wy.r{background:var(--rbg);color:var(--r);border-color:var(--rbd)} .wy.o{background:var(--obg);color:var(--o);border-color:var(--obd)} .wy.b{background:var(--bbg);color:var(--b)}
 #countnext .chips,#repeat .chips{gap:4px}
@@ -272,6 +273,7 @@ table.mini .num{text-align:right}
           <option value="soh">Stock on hand</option>
           <option value="st">Stock take</option>
           <option value="put">Putaway</option>
+          <option value="hist">History backup</option>
         </select>
       </label>
       <label class="whpick"><span>Warehouse</span>
@@ -384,11 +386,6 @@ table.mini .num{text-align:right}
       <div><h2 class="h">Trends</h2><p class="note">The scorecard is saved once a day, so each measure shows how it moves over time, with the change against 7 and 30 days ago. Follows the warehouse picker.</p></div></div>
     <div id="trBody"></div>
   </section>
-  <section class="panel" id="history">
-    <div class="ph"><div class="ico" style="--ic:#f1f3f6;--icc:var(--fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg></div>
-      <div><h2 class="h">History backup</h2><p class="note">Every month kept so far, per data source. The grocery-tools reports only give the last days or weeks; this keeps everything they ever returned.</p></div></div>
-    <div id="hiBody"></div>
-  </section>
 
   <section class="panel" id="fresh">
     <div class="ph">
@@ -396,6 +393,20 @@ table.mini .num{text-align:right}
       <div><h2 class="h">Data freshness</h2><p class="note">When each source was last refreshed by its bookmark. Amber after 30 minutes, red after 2 hours.</p></div>
     </div>
     <div class="fresh" id="freshList"></div>
+  </section>
+</main>
+<main class="wrap" id="view-hist" hidden>
+  <div class="ovhead">
+    <div>
+      <p class="eyebrow">Backup</p>
+      <h1 class="h1">History <span class="y">backup</span></h1>
+      <p class="note">Every month kept so far. The grocery-tools reports only give the last days or weeks; Supabase copies what they return every hour, so older months stay available here.</p>
+    </div>
+  </div>
+  <section class="panel" id="history">
+    <div class="ph"><div class="ico" style="--ic:#f1f3f6;--icc:var(--fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg></div>
+      <div><h2 class="h">History backup</h2><p class="note">Every month kept so far, per data source. The grocery-tools reports only give the last days or weeks; this keeps everything they ever returned.</p></div></div>
+    <div id="hiBody"></div>
   </section>
 </main>
 <main class="wrap" id="view-d2f" hidden>
@@ -861,7 +872,7 @@ const REFRESH_MIN = 5;
 
   // ================= Command Center extras (count next, repeat adjustments, shrink, missing → adjusted, trends) =================
   // Needs command_center_extras.sql in Supabase. Each section says so in its own note when that is missing.
-  const XP = { cnMin: 3, cnShown: 100, cnQ: '', repTab: 'sku', repDays: 5, repShown: 200, maTab: 'left', maPt: 'All', maShown: 200, trMetric: 'value' };
+  const XP = { hiSet: 'all', cnMin: 3, cnShown: 100, cnQ: '', repTab: 'sku', repDays: 5, repShown: 200, maTab: 'left', maPt: 'All', maShown: 200, trMetric: 'value' };
   const inWh = (w) => st.wh === 'All' || w === st.wh;
   const pctTxt = (v) => (v == null || !isFinite(v) ? '—' : (Math.abs(v) < 0.1 && v !== 0 ? v.toFixed(2) : v.toFixed(1)) + '%');
   const userOf = (u) => String(u || '').split('@')[0];
@@ -1066,12 +1077,13 @@ const REFRESH_MIN = 5;
     const box = $('#hiBody'); if (!lastCheck) { box.replaceChildren(el('div', 'sk')); return; }
     if (XS.errArc) { box.replaceChildren(/404/.test(XS.errArc) ? el('p', 'att-note', 'The history backup needs history_backup.sql: run it once in Supabase > SQL Editor.') : el('p', 'att-note', 'Could not read the history: ' + XS.errArc)); return; }
     const ov = XS.arcOv || [], info = new Map((XS.arcInfo || []).map((x) => [x.dataset, x]));
-    const months = [...new Set(ov.map((x) => x.month).filter(Boolean))].sort().reverse();
+    const sets = XP.hiSet && XP.hiSet !== 'all' ? ARC.filter(([k]) => k === XP.hiSet) : ARC;
+    const months = [...new Set(ov.filter((x) => sets.some(([k]) => k === x.dataset)).map((x) => x.month).filter(Boolean))].sort().reverse();
     if (!months.length) { box.replaceChildren(el('div', 'msg', 'Nothing kept yet: the first copy runs within the hour.')); return; }
     const wrap = el('div', 'tablewrap'); const t = el('table', 'd2t'); const hr = el('tr');
     hr.append(el('th', '', 'Data'), ...months.map((m) => el('th', 'num', m)), el('th', '', 'Last copied'), el('th', 'num', 'Size'));
     const th = el('thead'); th.append(hr); const tb = el('tbody');
-    ARC.forEach(([k, label]) => { const tr = el('tr'); tr.append(el('td', 'b', label));
+    sets.forEach(([k, label]) => { const tr = el('tr'); tr.append(el('td', 'b', label));
       months.forEach((m) => { const c = ov.find((x) => x.dataset === k && x.month === m); const td = el('td', 'num');
         if (c && +c.rows) { const b = el('button', 'btn xs', F(+c.rows) + ' ↓'); b.type = 'button'; b.title = 'Download ' + label + ' for ' + m + ' as CSV'; b.addEventListener('click', () => arcDownload(k, m, label, b)); td.append(b); } else td.textContent = '—';
         tr.append(td); });
@@ -1234,7 +1246,7 @@ const REFRESH_MIN = 5;
   $('#att').addEventListener('keydown', (e) => { if (e.key === 'Enter') goFrom(e); });
   $('#sc').addEventListener('click', (e) => { const c = e.target.closest('td.dd'); if (c) { openDrill(c.dataset.w, c.dataset.k); return; } const r = e.target.closest('tr[data-wh]'); if (r) toggleWh(r.dataset.wh); });
   $('#metric').addEventListener('change', (e) => { st.metric = e.target.value; drawCompare(); });
-  window.HUB = { attLines, rules: () => RULES.map((r) => [r.k, r.text]), setWh, getWh: () => st.wh, refresh: () => loadAll(), redraw: () => { if (lastCheck) drawCompare(); } };
+  window.HUB = { histSet: (k) => { XP.hiSet = k || 'all'; drawHistory(); }, attLines, rules: () => RULES.map((r) => [r.k, r.text]), setWh, getWh: () => st.wh, refresh: () => loadAll(), redraw: () => { if (lastCheck) drawCompare(); } };
   const setHdr = () => document.documentElement.style.setProperty('--hdr', $('#hdr').offsetHeight + 'px');
   setHdr(); let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setHdr(); if (lastCheck) drawCompare(); }, 150); });
   render(); loadAll();
@@ -1461,12 +1473,13 @@ function d2fRows(tasks) {
   const $ = (s) => document.querySelector(s);
   const WH = ['CAIID01', 'CAIID02', 'CAIID03', 'CAIID04', 'CAIID05', 'CAIID06', 'CAIID07'];
   const VIEWS = {
-    overview: { label: 'Jump to', list: [['scorecard', 'Scorecard'], ['attention', 'Needs attention'], ['compare', 'Compare'], ['countnext', 'Count next'], ['repeat', 'Repeat adjustments'], ['shrink', 'Shrink & value at risk'], ['missadj', 'Missing → found'], ['trends', 'Trends'], ['history', 'History backup'], ['fresh', 'Data freshness']] },
+    overview: { label: 'Jump to', list: [['scorecard', 'Scorecard'], ['attention', 'Needs attention'], ['compare', 'Compare'], ['countnext', 'Count next'], ['repeat', 'Repeat adjustments'], ['shrink', 'Shrink & value at risk'], ['missadj', 'Missing → found'], ['trends', 'Trends'], ['fresh', 'Data freshness']] },
     soh: { label: 'View', list: [['Live', 'Live stock'], ['Expired', 'Expired & near expiry'], ['Non-live', 'Non-live locations'], ['ADJ', 'Adjustments'], ['consol', 'Consolidation plan'], ['d2f', 'Manual D2F']] },
     st: { label: 'View', list: [['jobs', 'Pending jobs'], ['lines', 'Job lines & variance']] },
     put: { label: 'View', list: [['pend', 'Pendencies'], ['res', 'Reservations'], ['prod', 'Productivity'], ['miss', 'Missing putaway']] },
+    hist: { label: 'Data', list: [['all', 'All data'], ['st_lines', 'Stock take lines'], ['putaway_closed', 'Putaway closed'], ['productivity', 'Productivity'], ['missing', 'Missing putaway'], ['adjustments', 'Adjustments'], ['soh_month', 'SOH month-end']] },
   };
-  const S = { tab: 'overview', view: { soh: 'Live', st: 'jobs', put: 'pend' }, frames: {}, wh: 'All' };
+  const S = { tab: 'overview', view: { soh: 'Live', st: 'jobs', put: 'pend', hist: 'all' }, frames: {}, wh: 'All' };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const docOf = (k) => { const f = S.frames[k]; try { return f && f.contentDocument; } catch (e) { return null; } };
   // wait until the embedded dashboard has drawn its warehouse chips (its data has loaded)
@@ -1509,10 +1522,12 @@ function d2fRows(tasks) {
     S.tab = tab;
     $('#tabSel').value = tab;
     const d2f = tab === 'soh' && S.view.soh === 'd2f';
-    $('#view-overview').hidden = tab !== 'overview'; $('#view-d2f').hidden = !d2f; $('#frames').hidden = tab === 'overview' || d2f;
+    const hist = tab === 'hist';
+    $('#view-overview').hidden = tab !== 'overview'; $('#view-hist').hidden = !hist; $('#view-d2f').hidden = !d2f; $('#frames').hidden = tab === 'overview' || d2f || hist;
     Object.entries(S.frames).forEach(([k, f]) => { f.hidden = k !== tab; });
     drawViews();
     if (d2f) { window.scrollTo(0, 0); if (window.D2F) window.D2F.open(); }
+    else if (hist) { window.scrollTo(0, 0); if (window.HUB && window.HUB.histSet) window.HUB.histSet(S.view.hist); }
     else if (tab !== 'overview') { frame(tab); applyWh(tab); applyView(tab); window.scrollTo(0, 0); }
     else if (view) { const t = document.getElementById(view); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     if (!noHash) history.replaceState(null, '', '#' + tab + (tab !== 'overview' ? '/' + S.view[tab] : ''));
@@ -1520,11 +1535,11 @@ function d2fRows(tasks) {
   }
   $('#tabSel').addEventListener('change', (e) => show(e.target.value));
   $('#views').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; if (S.tab === 'overview') { const t = document.getElementById(b.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } show(S.tab, b.dataset.v); });
-  $('#refresh').addEventListener('click', () => { if (S.tab === 'overview') { if (window.HUB) window.HUB.refresh(); return; } if (S.tab === 'soh' && S.view.soh === 'd2f') { if (window.D2F) window.D2F.refresh(); return; } const d = docOf(S.tab); const b = d && d.querySelector('#refresh'); if (b) b.click(); });
+  $('#refresh').addEventListener('click', () => { if (S.tab === 'overview' || S.tab === 'hist') { if (window.HUB) window.HUB.refresh(); return; } if (S.tab === 'soh' && S.view.soh === 'd2f') { if (window.D2F) window.D2F.refresh(); return; } const d = docOf(S.tab); const b = d && d.querySelector('#refresh'); if (b) b.click(); });
   window.SHELL = {
     go: (tab, view) => show(tab, view),
     onWh: (w) => { S.wh = w; Object.keys(S.frames).forEach(applyWh); if (window.D2F) window.D2F.redraw(); },
-    current: () => ({ tab: S.tab, view: S.tab === 'overview' ? '' : S.view[S.tab], frame: S.tab !== 'overview' && !(S.tab === 'soh' && S.view.soh === 'd2f') ? S.frames[S.tab] : null }),
+    current: () => ({ tab: S.tab, view: S.tab === 'overview' ? '' : S.view[S.tab], frame: S.tab !== 'overview' && S.tab !== 'hist' && !(S.tab === 'soh' && S.view.soh === 'd2f') ? S.frames[S.tab] : null }),
   };
   window.addEventListener('resize', () => document.documentElement.style.setProperty('--hdr', $('#hdr').offsetHeight + 'px'));
   window.addEventListener('hashchange', () => { const [t, v] = decodeURIComponent(location.hash.slice(1)).split('/'); if (t && (t !== S.tab || (v && v !== S.view[t]))) show(t, v, true); });
