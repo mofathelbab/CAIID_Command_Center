@@ -384,6 +384,11 @@ table.mini .num{text-align:right}
       <div><h2 class="h">Trends</h2><p class="note">The scorecard is saved once a day, so each measure shows how it moves over time, with the change against 7 and 30 days ago. Follows the warehouse picker.</p></div></div>
     <div id="trBody"></div>
   </section>
+  <section class="panel" id="history">
+    <div class="ph"><div class="ico" style="--ic:#f1f3f6;--icc:var(--fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg></div>
+      <div><h2 class="h">History backup</h2><p class="note">Every month kept so far, per data source. The grocery-tools reports only give the last days or weeks; this keeps everything they ever returned.</p></div></div>
+    <div id="hiBody"></div>
+  </section>
 
   <section class="panel" id="fresh">
     <div class="ph">
@@ -487,7 +492,7 @@ const REFRESH_MIN = 5;
     const M = Object.fromEntries(WAREHOUSES.map((w) => [w, blank()]));
     const DT = {}; const add = (k, w, o) => { ((DT[k] = DT[k] || {})[w] = DT[k][w] || []).push(o); };
     const dayDiff = (e) => Math.round((Date.parse(e + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 864e5);
-    const S = {}; const XN = { sku: [], via: '', loc: null, user: null, miss: null, trend: null, errLoc: '', errMiss: '', errTrend: '' };
+    const S = {}; const XN = { sku: [], via: '', loc: null, user: null, miss: null, trend: null, errLoc: '', errMiss: '', errTrend: '', arcOv: null, arcInfo: null, errArc: '' };
     const run = async (key, label, fn) => { try { S[key] = { label, ...(await fn()) }; } catch (e) { S[key] = { label, err: e.message || String(e) }; } };
     const set0 = (keys) => WAREHOUSES.forEach((w) => keys.forEach((k) => { if (M[w][k] == null) M[w][k] = 0; }));
 
@@ -643,6 +648,10 @@ const REFRESH_MIN = 5;
       run('ccLoc', 'Adjustments · locations & users (30 days)', async () => {
         try { const [loc, user] = await Promise.all([rpcPages('cc_adj_loc_list', { p_min_days: 2 }, 'warehouse.asc,location.asc'), rpcPages('cc_adj_user_list', {}, 'warehouse.asc,user_email.asc')]); XN.loc = loc; XN.user = user; return { at: new Date().toISOString(), note: F(loc.length) + ' locations · ' + F(user.length) + ' users' }; }
         catch (e) { XN.errLoc = e.message; throw e; }
+      }),
+      run('arc', 'History backup', async () => {
+        try { const [ov, info] = await Promise.all([rpcJson('arc_overview'), rpcJson('arc_info')]); XN.arcOv = ov; XN.arcInfo = info; const lr = d3.max(info, (x) => x.last_run); return { at: lr || undefined, note: F(new Set(ov.map((x) => x.month)).size) + ' months kept · ' + d3.sum(info, (x) => +x.mb || 0).toFixed(1) + ' MB' }; }
+        catch (e) { XN.errArc = e.message; throw e; }
       }),
     ]);
     XS = XN;
@@ -843,7 +852,7 @@ const REFRESH_MIN = 5;
     box.append(el('p', 'note', 'Bar colour is the warehouse status (red: act now, amber: watch). Click a bar to pick that warehouse.'));
   }
   function drawFresh() {
-    const ORDER = ['soh', 'prices', 'adj', 'adjSum', 'ccLoc', 'missAdj', 'trend', 'stJobs', 'stLines', 'putaway', 'closed', 'missing', 'prod', 'res'];
+    const ORDER = ['soh', 'prices', 'adj', 'adjSum', 'ccLoc', 'missAdj', 'trend', 'arc', 'stJobs', 'stLines', 'putaway', 'closed', 'missing', 'prod', 'res'];
     $('#freshList').replaceChildren(...ORDER.filter((k) => SRC[k]).map((k) => { const s = SRC[k]; const d = el('div', 'fr');
       if (s.err) { d.classList.add('bad'); d.append(el('b', '', s.label), el('span', '', 'Could not load: ' + s.err)); return d; }
       const mins = Math.round((Date.now() - ms(s.at)) / 6e4); d.classList.add(mins > 120 ? 'bad' : mins > 30 ? 'warn' : 'ok');
@@ -870,7 +879,7 @@ const REFRESH_MIN = 5;
   const footOf = (shown, total, word, onMore) => { const f = el('div', 'foot'); f.append(el('span', '', total ? 'Showing ' + F(Math.min(shown, total)) + ' of ' + F(total) + ' ' + word : 'Nothing to show for this selection.')); if (total > shown) { const b = el('button', 'btn', 'Show more'); b.type = 'button'; b.addEventListener('click', onMore); f.append(b); } return f; };
   const csvBtn = (label, rowsFn, name) => { const b = el('button', 'btn ob', label); b.type = 'button'; b.addEventListener('click', () => { const rows = rowsFn(); if (!rows.length) { alert('No rows to export.'); return; } download(new Blob([toCSV(rows)], { type: 'text/csv;charset=utf-8' }), name + '_' + (st.wh === 'All' ? 'All' : st.wh) + '_' + stamp() + '.csv'); }); return b; };
   const highAdj = (x) => { const nq = +x.net_qty || 0, nv = +x.net_value || 0; return nq <= -ADJ_NEG_QTY || nv <= -ADJ_NEG_VALUE ? 'neg' : nq >= ADJ_POS_QTY || nv >= ADJ_POS_VALUE ? 'pos' : ''; };
-  let XS = { sku: [], via: '', loc: null, user: null, miss: null, trend: null, errLoc: '', errMiss: '', errTrend: '' };
+  let XS = { sku: [], via: '', loc: null, user: null, miss: null, trend: null, errLoc: '', errMiss: '', errTrend: '', arcOv: null, arcInfo: null, errArc: '' };
 
   // ---------- 1. Count next: locations with direct evidence that their stock is wrong ----------
   // Only facts about the location itself: SKU-level signals would flag every location that holds a popular SKU.
@@ -1039,8 +1048,40 @@ const REFRESH_MIN = 5;
     const t = tableOf(Object.keys(rows[0]).map((c) => ({ l: c, k: c, num: c !== 'Warehouse', cls: c === 'Warehouse' ? 'c-wh' : '', f: c === 'Warehouse' ? null : /Change/.test(c) ? (v) => (v > 0 ? '▲ ' : v < 0 ? '▼ ' : '') + fmt(Math.abs(v)) : (v) => fmt(v) })), rows, 20);
     box.replaceChildren(bar, chart, t, el('p', 'note', F(days.length) + ' days saved, ' + days[0] + ' to ' + last + '. ▲ and ▼ show the direction only: whether up is good depends on the measure.'));
   }
-  function drawExtras() { drawCount(); drawRepeat(); drawShrink(); drawMissAdj(); drawTrends(); }
 
+
+  // ---------- 6. History: the backup kept in Supabase (history_backup.sql) ----------
+  const ARC = [['st_lines', 'Stock take job lines'], ['putaway_closed', 'Putaway closed jobs'], ['productivity', 'Putaway productivity (user · hour)'], ['missing', 'Missing putaway lines'], ['adjustments', 'Stock adjustments (WH Adj)'], ['soh_month', 'Stock on hand · month-end snapshot']];
+  const arcPages = async (set, month, say) => { let out = []; for (let off = 0; off < 2000000; off += 1000) { const r = await rpcPost('arc_get', { p_set: set, p_month: month }, '?offset=' + off + '&limit=1000'); if (!r.ok) throw rpcFail('arc_get', r); const p = await r.json(); out = out.concat(p); if (say) say(out.length); if (p.length < 1000) break; } return out; };
+  async function arcDownload(set, month, label, btn) {
+    const t0 = btn.textContent; btn.disabled = true;
+    try { const rows = await arcPages(set, month, (n) => { btn.textContent = 'Loading ' + F(n) + '…'; });
+      if (!rows.length) { alert('No rows kept for ' + label + ' in ' + month + '.'); return; }
+      const cols = [...rows.reduce((s, r) => { Object.keys(r).forEach((k) => s.add(k)); return s; }, new Set())];
+      download(new Blob([toCSV(rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] == null ? '' : typeof r[c] === 'object' ? JSON.stringify(r[c]) : r[c]]))))], { type: 'text/csv;charset=utf-8' }), 'CAIID_history_' + set + '_' + month + '.csv'); }
+    catch (e) { alert('Could not download: ' + e.message); }
+    finally { btn.disabled = false; btn.textContent = t0; }
+  }
+  function drawHistory() {
+    const box = $('#hiBody'); if (!lastCheck) { box.replaceChildren(el('div', 'sk')); return; }
+    if (XS.errArc) { box.replaceChildren(/404/.test(XS.errArc) ? el('p', 'att-note', 'The history backup needs history_backup.sql: run it once in Supabase > SQL Editor.') : el('p', 'att-note', 'Could not read the history: ' + XS.errArc)); return; }
+    const ov = XS.arcOv || [], info = new Map((XS.arcInfo || []).map((x) => [x.dataset, x]));
+    const months = [...new Set(ov.map((x) => x.month).filter(Boolean))].sort().reverse();
+    if (!months.length) { box.replaceChildren(el('div', 'msg', 'Nothing kept yet: the first copy runs within the hour.')); return; }
+    const wrap = el('div', 'tablewrap'); const t = el('table', 'd2t'); const hr = el('tr');
+    hr.append(el('th', '', 'Data'), ...months.map((m) => el('th', 'num', m)), el('th', '', 'Last copied'), el('th', 'num', 'Size'));
+    const th = el('thead'); th.append(hr); const tb = el('tbody');
+    ARC.forEach(([k, label]) => { const tr = el('tr'); tr.append(el('td', 'b', label));
+      months.forEach((m) => { const c = ov.find((x) => x.dataset === k && x.month === m); const td = el('td', 'num');
+        if (c && +c.rows) { const b = el('button', 'btn xs', F(+c.rows) + ' ↓'); b.type = 'button'; b.title = 'Download ' + label + ' for ' + m + ' as CSV'; b.addEventListener('click', () => arcDownload(k, m, label, b)); td.append(b); } else td.textContent = '—';
+        tr.append(td); });
+      const i = info.get(k); tr.append(el('td', 'small', i && i.last_run ? when(i.last_run) + (i.last_note ? ' · ' + i.last_note : '') : 'not yet'), el('td', 'num small', i && i.mb != null ? i.mb + ' MB' : '—')); tb.append(tr); });
+    t.append(th, tb); wrap.append(t);
+    const mb = d3.sum(XS.arcInfo || [], (x) => +x.mb || 0);
+    box.replaceChildren(kpiRow([[F(months.length), 'Months kept', months[months.length - 1] + ' to ' + months[0]], [F(d3.sum(ov.filter((x) => x.dataset !== 'soh_month'), (x) => +x.rows || 0)), 'Lines kept', 'stock take, putaway, productivity, missing, adjustments'], [mb.toFixed(1) + ' MB', 'Space used by the history', 'Supabase free plan: 500 MB in total', mb > 300 ? 'warn' : '']]), wrap,
+      el('p', 'note', 'Copied every hour inside Supabase from what the Refresh All and Refresh Adjustments bookmarks save, so nothing is lost when the reports drop older days. A line seen again is updated to its newest values. Click a number to download that month as CSV.'));
+  }
+  function drawExtras() { drawCount(); drawRepeat(); drawShrink(); drawMissAdj(); drawTrends(); drawHistory(); }
 
   // ---------- export ----------
   const stamp = () => isoDay(new Date()) + '_' + new Date().toTimeString().slice(0, 5).replace(':', '');
@@ -1420,7 +1461,7 @@ function d2fRows(tasks) {
   const $ = (s) => document.querySelector(s);
   const WH = ['CAIID01', 'CAIID02', 'CAIID03', 'CAIID04', 'CAIID05', 'CAIID06', 'CAIID07'];
   const VIEWS = {
-    overview: { label: 'Jump to', list: [['scorecard', 'Scorecard'], ['attention', 'Needs attention'], ['compare', 'Compare'], ['countnext', 'Count next'], ['repeat', 'Repeat adjustments'], ['shrink', 'Shrink & value at risk'], ['missadj', 'Missing → found'], ['trends', 'Trends'], ['fresh', 'Data freshness']] },
+    overview: { label: 'Jump to', list: [['scorecard', 'Scorecard'], ['attention', 'Needs attention'], ['compare', 'Compare'], ['countnext', 'Count next'], ['repeat', 'Repeat adjustments'], ['shrink', 'Shrink & value at risk'], ['missadj', 'Missing → found'], ['trends', 'Trends'], ['history', 'History backup'], ['fresh', 'Data freshness']] },
     soh: { label: 'View', list: [['Live', 'Live stock'], ['Expired', 'Expired & near expiry'], ['Non-live', 'Non-live locations'], ['ADJ', 'Adjustments'], ['consol', 'Consolidation plan'], ['d2f', 'Manual D2F']] },
     st: { label: 'View', list: [['jobs', 'Pending jobs'], ['lines', 'Job lines & variance']] },
     put: { label: 'View', list: [['pend', 'Pendencies'], ['res', 'Reservations'], ['prod', 'Productivity'], ['miss', 'Missing putaway']] },
