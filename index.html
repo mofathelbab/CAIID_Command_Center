@@ -406,6 +406,8 @@ const PDA_HOURS = 8;            // a pending stock take job drops off the PDA at
 const NEAR_EXPIRY_DAYS = 30;    // same as the SOH dashboard
 const ADJ_NEG_QTY = 50;         // an SKU needs attention when its net adjustment is this many units negative ...
 const ADJ_NEG_VALUE = 1000;     // ... or this many EGP negative (all adjustments saved, as on the SOH Adjustments tab)
+const ADJ_POS_QTY = 50;         // the same for a high net positive adjustment: this many units positive ...
+const ADJ_POS_VALUE = 1000;     // ... or this many EGP positive
 const RACK = /^([A-Z]{2}\d{2})-(A\d{2})-(\d{2})-(\d{2})([A-Z])(?:-([A-Z]))?$/; // racks = A aisles (ID01-A03-39-05B); H01/P01 shelves excluded. Deep = levels 03-08
 const DEEP_LEVELS = ['03', '04', '05', '06', '07', '08'];
 // warehouse_code -> warehouse, as on the Stock take dashboard
@@ -437,7 +439,7 @@ const REFRESH_MIN = 5;
 
   const blank = () => ({ value: null, units: null, skus: null, locs: null, nearExp: null, expired: null, nonLive: null, sohRes: null,
     stJobs: null, stOld: null, stOff: null, stLines: null, stZero: null, stShort: null, stExcess: null, stNetVal: null, stShortVal: null,
-    paQty: null, paJobs: null, pa2d: null, paOld: null, paOpen: null, paOpenQty: null, paOpenOld: null, rsLines: null, adjN: null, adjQ: null, adjV: null, deepExp: null, miQty: null, miLines: null, mi2d: null, miOld: null, clPB: null, clQty: null,
+    paQty: null, paJobs: null, pa2d: null, paOld: null, paOpen: null, paOpenQty: null, paOpenOld: null, rsLines: null, adjN: null, adjQ: null, adjV: null, adjPN: null, adjPQ: null, adjPV: null, deepExp: null, miQty: null, miLines: null, mi2d: null, miOld: null, clPB: null, clQty: null,
     rsQty: null, rs2d: null, iphItems: null, iphSlots: null, iphUsers: null });
 
   // ---------- loading ----------
@@ -479,13 +481,25 @@ const REFRESH_MIN = 5;
         try { const j = await (await rpcJ('adj_info')).json(); adjAt = j && j[0] && j[0].updated_at; } catch (e) {}
         const refAt = info && info.refreshed_at;
         if (adjAt && (!refAt || Date.parse(refAt) < Date.parse(adjAt))) rpcJ('adj_summary_refresh').catch(() => {});
-        const rows = await r.json(); const TT = new Map(); if (SOH) { const ix = idx(SOH.cols); SOH.rows.forEach((x) => { const pb = String(x[ix.pbarcode] ?? '').trim(); if (pb && !TT.has(pb)) TT.set(pb, [x[ix.sku], x[ix.title]]); }); }
-        set0(['adjN', 'adjQ', 'adjV']);
-        rows.forEach((x) => { const w = String(x.warehouse || '').trim(); const m = M[w]; if (!m) return; const nq = +x.net_qty || 0, nv = +x.net_value || 0; if (!(nq <= -ADJ_NEG_QTY || nv <= -ADJ_NEG_VALUE)) return;
-          m.adjN = (m.adjN || 0) + 1; m.adjQ = (m.adjQ || 0) + nq; m.adjV = (m.adjV || 0) + nv; const bc = String(x.barcode || '').trim(); const t = TT.get(bc) || TT.get(bc.replace(/^0+/, '')) || ['', ''];
-          add('adj', w, { Barcode: bc, SKU: t[0], Item: t[1], 'Net qty': Math.round(nq), 'Net value (EGP)': Math.round(nv), 'Negative qty': Math.round(+x.neg_qty || 0), 'Positive qty': Math.round(+x.pos_qty || 0), 'Negative value (EGP)': Math.round(+x.neg_value || 0), Lines: +x.lines || 0, 'Last adjustment': String(x.last_posted || '').replace('T', ' ').slice(0, 16) }); });
+        // the API gives at most 1,000 rows per request: read every page, in a fixed order, and count each barcode once
+        const pageOf = (off) => fetch(SB_URL + '/rest/v1/rpc/adj_summary?order=warehouse.asc,barcode.asc&offset=' + off + '&limit=1000', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_from: null }), cache: 'no-store' });
+        let rows = [];
+        for (let off = 0; off < 200000; off += 1000) {
+          const pr = await pageOf(off); if (!pr.ok) { if (off === 0) rows = await r.json(); else throw new Error('page ' + (off / 1000 + 1) + ' answered ' + pr.status); break; }
+          const part = await pr.json(); rows = rows.concat(part); if (part.length < 1000) break;
+        }
+        { const seenB = new Set(); rows = rows.filter((x) => { const k = String(x.warehouse || '').trim() + '|' + String(x.barcode || '').trim(); if (seenB.has(k)) return false; seenB.add(k); return true; }); }
+        const TT = new Map(); if (SOH) { const ix = idx(SOH.cols); SOH.rows.forEach((x) => { const pb = String(x[ix.pbarcode] ?? '').trim(); if (pb && !TT.has(pb)) TT.set(pb, [x[ix.sku], x[ix.title]]); }); }
+        set0(['adjN', 'adjQ', 'adjV', 'adjPN', 'adjPQ', 'adjPV']);
+        rows.forEach((x) => { const w = String(x.warehouse || '').trim(); const m = M[w]; if (!m) return; const nq = +x.net_qty || 0, nv = +x.net_value || 0;
+          const isNeg = nq <= -ADJ_NEG_QTY || nv <= -ADJ_NEG_VALUE, isPos = !isNeg && (nq >= ADJ_POS_QTY || nv >= ADJ_POS_VALUE); if (!isNeg && !isPos) return;
+          if (isNeg) { m.adjN = (m.adjN || 0) + 1; m.adjQ = (m.adjQ || 0) + nq; m.adjV = (m.adjV || 0) + nv; } else { m.adjPN = (m.adjPN || 0) + 1; m.adjPQ = (m.adjPQ || 0) + nq; m.adjPV = (m.adjPV || 0) + nv; }
+          const bc = String(x.barcode || '').trim(); const t = TT.get(bc) || TT.get(bc.replace(/^0+/, '')) || ['', ''];
+          add(isNeg ? 'adj' : 'adjPos', w, { Barcode: bc, SKU: t[0], Item: t[1], 'Net qty': Math.round(nq), 'Net value (EGP)': Math.round(nv), 'Positive qty': Math.round(+x.pos_qty || 0), 'Negative qty': Math.round(+x.neg_qty || 0), 'Positive value (EGP)': Math.round(+x.pos_value || 0), 'Negative value (EGP)': Math.round(+x.neg_value || 0), Lines: +x.lines || 0, 'Last adjustment': String(x.last_posted || '').replace('T', ' ').slice(0, 16) }); });
         Object.values(DT.adj || {}).forEach((a) => a.sort((x, y) => x['Net value (EGP)'] - y['Net value (EGP)']));
-        return { at: refAt || undefined, note: F(rows.length) + ' barcodes with a net negative adjustment' + (adjAt && refAt && Date.parse(refAt) < Date.parse(adjAt) ? ' · updating to the newest upload' : '') };
+        Object.values(DT.adjPos || {}).forEach((a) => a.sort((x, y) => y['Net value (EGP)'] - x['Net value (EGP)']));
+        const nNeg = WAREHOUSES.reduce((s0, w) => s0 + (M[w].adjN || 0), 0), nPos = WAREHOUSES.reduce((s0, w) => s0 + (M[w].adjPN || 0), 0);
+        return { at: refAt || undefined, note: F(rows.length) + ' barcodes · ' + F(nNeg) + ' high negative · ' + F(nPos) + ' high positive' + (adjAt && refAt && Date.parse(refAt) < Date.parse(adjAt) ? ' · updating to the newest upload' : '') };
       }),
       run('soh', 'Stock on hand', async () => {
         const d = SOH; if (!d) throw new Error(SOHERR || 'no data');
@@ -593,7 +607,7 @@ const REFRESH_MIN = 5;
 
   // ---------- rules ----------
   const acc = (m) => (m.stLines ? 100 * m.stZero / m.stLines : null);
-  const ORDER_K = ['exp', 'deepExp', 'adj', 'st8', 'miss', 'open', 'res'];
+  const ORDER_K = ['exp', 'deepExp', 'adj', 'adjPos', 'st8', 'miss', 'open', 'res'];
   const iph = (m) => (m.iphSlots ? Math.round(m.iphItems / m.iphSlots) : null);
   const RULES = [
     { k: 'exp', text: 'Expired & near expiry', go: ['soh', 'Expired'], rule: 'Stock past its expiry date or expiring within ' + NEAR_EXPIRY_DAYS + ' days (SOH expired / near-expiry pulls). Red when anything is already expired.',
@@ -617,6 +631,9 @@ const REFRESH_MIN = 5;
     { k: 'adj', text: 'Net negative adjustments', go: ['soh', 'ADJ'], rule: 'SKUs whose net stock adjustment (positive − negative, all saved adjustments, force-closed excluded) is ' + F(ADJ_NEG_QTY) + '+ units or EGP ' + F(ADJ_NEG_VALUE) + '+ negative.',
       test: (m) => (m.adjN || 0) > 0, sev: () => 'high', size: (m) => -(m.adjV || 0),
       say: (m) => [F(m.adjN) + ' SKU' + (m.adjN === 1 ? '' : 's') + ' with a high net negative adjustment', 'net ' + F(Math.round(m.adjQ)) + ' units · EGP ' + money(m.adjV)] },
+    { k: 'adjPos', text: 'Net positive adjustments', go: ['soh', 'ADJ'], rule: 'SKUs whose net stock adjustment (positive − negative, all saved adjustments, force-closed excluded) is ' + F(ADJ_POS_QTY) + '+ units or EGP ' + F(ADJ_POS_VALUE) + '+ positive: stock was added without a matching receipt, so check it was not miscounted or put in the wrong place.',
+      test: (m) => (m.adjPN || 0) > 0, sev: () => 'high', size: (m) => m.adjPV || 0,
+      say: (m) => [F(m.adjPN) + ' SKU' + (m.adjPN === 1 ? '' : 's') + ' with a high net positive adjustment', 'net +' + F(Math.round(m.adjPQ)) + ' units · EGP +' + money(m.adjPV)] },
   ];
   function buildAttention() {
     ATT = [];
@@ -690,6 +707,7 @@ const REFRESH_MIN = 5;
     { g: 'Putaway', k: 'iph', l: 'IPH today', get: iph, c: (w) => (iph(W[w]) != null ? (iph(W[w]) >= IPH_TARGET ? 'c-good' : 'c-warn') : '') },
     { g: 'Putaway', k: 'rsQty', l: 'Reserved qty', c: (w) => cellCls(w, 'res') },
     { g: 'Risk', k: 'adjN', l: 'Neg. adj SKUs', c: (w) => cellCls(w, 'adj') },
+    { g: 'Risk', k: 'adjPN', l: 'Pos. adj SKUs', c: (w) => cellCls(w, 'adjPos') },
     { g: 'Risk', k: 'deepExp', l: 'Deep near-exp units', c: (w) => cellCls(w, 'deepExp') },
   ];
   const valOf = (c, m) => (c.get ? c.get(m) : m[c.k]);
@@ -717,7 +735,7 @@ const REFRESH_MIN = 5;
     $('#attNote').textContent = lastCheck ? (list.length ? F(list.filter((a) => a.sev === 'high').length) + ' to act on now, ' + F(list.filter((a) => a.sev === 'med').length) + ' to watch. Open an item to see its lines; Export → "Needs attention" gives every line.' : '') : 'Loading…';
     if (!lastCheck) { box.replaceChildren(el('div', 'sk')); return; }
     const miss = ['adjSum'].filter((k) => SRC[k] && SRC[k].err);
-    const notes = miss.map((k) => el('p', 'att-note', 'Net negative adjustments: ' + SRC[k].err + '.'));
+    const notes = miss.map((k) => el('p', 'att-note', 'Net negative and positive adjustments: ' + SRC[k].err + '.'));
     if (!list.length) { box.replaceChildren(...notes, el('div', 'msg', '🎉 Nothing needs attention for ' + (st.wh !== 'All' ? st.wh : 'any warehouse') + ' right now.')); }
     else box.replaceChildren(...notes, ...list.map((a) => {
       const r = el('div', 'ai ' + a.sev);
@@ -813,6 +831,7 @@ const REFRESH_MIN = 5;
     iph:     { t: 'Inbound putaway productivity today (user · hour)', sum: 'putaway_items', sort: ['putaway_items', -1], build: (w) => prodLines(w) },
     rsQty:   { t: 'Active reservations', sum: 'Reserved qty', sort: ['Reserved qty', -1], build: (w) => detLines('res', w) },
     adjN:    { t: 'SKUs with a high net negative adjustment', sum: 'Net qty', sort: ['Net value (EGP)', 1], build: (w) => detLines('adj', w) },
+    adjPN:   { t: 'SKUs with a high net positive adjustment', sum: 'Net qty', sort: ['Net value (EGP)', -1], build: (w) => detLines('adjPos', w) },
     deepExp: { t: 'Near expiry in deep locations, newer stock elsewhere', sum: 'Qty', sort: ['Days left', 1], build: (w) => detLines('deepExp', w) },
   };
   function liveLines(w) {
