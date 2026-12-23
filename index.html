@@ -852,7 +852,7 @@ const REFRESH_MIN = 5;
 
   // ================= Command Center extras (count next, repeat adjustments, shrink, missing → adjusted, trends) =================
   // Needs command_center_extras.sql in Supabase. Each section says so in its own note when that is missing.
-  const XP = { cnMin: 3, cnShown: 100, cnQ: '', repTab: 'sku', repDays: 5, repShown: 200, maTab: 'left', maShown: 200, trMetric: 'value' };
+  const XP = { cnMin: 3, cnShown: 100, cnQ: '', repTab: 'sku', repDays: 5, repShown: 200, maTab: 'left', maPt: 'All', maShown: 200, trMetric: 'value' };
   const inWh = (w) => st.wh === 'All' || w === st.wh;
   const pctTxt = (v) => (v == null || !isFinite(v) ? '—' : (Math.abs(v) < 0.1 && v !== 0 ? v.toFixed(2) : v.toFixed(1)) + '%');
   const userOf = (u) => String(u || '').split('@')[0];
@@ -980,24 +980,28 @@ const REFRESH_MIN = 5;
   function maRows() {
     const out = []; const P = priceMap();
     WAREHOUSES.forEach((w) => { if (!inWh(w)) return; const g = new Map();
-      ((DET.miss && DET.miss[w]) || []).forEach((x) => { const bc = String(x.Pbarcode || '').trim(); if (!bc) return; let o = g.get(bc); if (!o) { o = { w, bc, qty: 0, since: '', lines: 0 }; g.set(bc, o); } o.qty += +x.Qty || 0; o.lines++; const t = x['Missing since'] || ''; if (t && (!o.since || t < o.since)) o.since = t; });
+      ((DET.miss && DET.miss[w]) || []).forEach((x) => { const bc = String(x.Pbarcode || '').trim(); if (!bc) return; let o = g.get(bc); if (!o) { o = { w, bc, qty: 0, since: '', lines: 0, pt: new Map(), ct: new Set() }; g.set(bc, o); } o.qty += +x.Qty || 0; o.lines++; const t = x['Missing since'] || ''; if (t && (!o.since || t < o.since)) o.since = t;
+        const pt = String(x['Process type'] || '').trim() || '(none)'; o.pt.set(pt, (o.pt.get(pt) || 0) + (+x.Qty || 0)); if (x.Container) o.ct.add(String(x.Container)); });
       g.forEach((o) => { const a = XS.miss && XS.miss.get(w + '|' + o.bc); const it = itemOf(o.bc); const pr = it[0] ? P.get(String(it[0])) : null;
         const found = a ? Math.round(+a.pos_qty || 0) : 0; const left = Math.max(0, o.qty - found); const stt = found <= 0 ? 'none' : found >= o.qty ? 'full' : 'part';
-        out.push({ Warehouse: w, Pbarcode: o.bc, SKU: it[0], Item: it[1], 'Missing qty': o.qty, 'Missing since': o.since, 'Found qty (positive adj. after)': found, 'Still missing qty': left, Status: MA_ST[stt], 'Still missing value (EGP)': pr == null ? '' : Math.round(left * pr), 'Negative adj. qty after': a ? Math.round(+a.neg_qty || 0) : 0, 'First adjustment after': a ? String(a.first_posted || '').replace('T', ' ').slice(0, 16) : '', _s: stt }); }); });
+        const pts = [...o.pt].sort((p1, p2) => p2[1] - p1[1]);
+        out.push({ Warehouse: w, Pbarcode: o.bc, SKU: it[0], Item: it[1], 'Process type': pts.length === 1 ? pts[0][0] : pts.map(([k, q]) => k + ' ' + F(q)).join(' · '), 'Missing qty': o.qty, 'Missing since': o.since, 'Found qty (positive adj. after)': found, 'Still missing qty': left, Status: MA_ST[stt], 'Still missing value (EGP)': pr == null ? '' : Math.round(left * pr), 'Negative adj. qty after': a ? Math.round(+a.neg_qty || 0) : 0, 'First adjustment after': a ? String(a.first_posted || '').replace('T', ' ').slice(0, 16) : '', Containers: [...o.ct].slice(0, 5).join(', ') + (o.ct.size > 5 ? ' +' + (o.ct.size - 5) : ''), _s: stt, _pt: pts.map((x) => x[0]) }); }); });
     return out.sort((a, b) => (+b['Still missing value (EGP)'] || 0) - (+a['Still missing value (EGP)'] || 0) || b['Still missing qty'] - a['Still missing qty']);
   }
-  const maView = () => { const all = maRows(); return XP.maTab === 'all' ? all : XP.maTab === 'left' ? all.filter((r) => r._s !== 'full') : all.filter((r) => r._s === XP.maTab); };
-  const maOut = (rows) => rows.map((r) => { const o = { ...r }; delete o._s; return o; });
+  const maView = () => { const all = maRows().filter((r) => XP.maPt === 'All' || r._pt.includes(XP.maPt)); return XP.maTab === 'all' ? all : XP.maTab === 'left' ? all.filter((r) => r._s !== 'full') : all.filter((r) => r._s === XP.maTab); };
+  const maOut = (rows) => rows.map((r) => { const o = { ...r }; delete o._s; delete o._pt; return o; });
   function drawMissAdj() {
     const box = $('#maBody'); if (!lastCheck) { box.replaceChildren(el('div', 'sk')); return; }
     if (XS.errMiss) { box.replaceChildren(/404|extras/.test(XS.errMiss) ? xNeed('This check') : el('p', 'att-note', 'Could not check the adjustments: ' + XS.errMiss)); return; }
     if (!XP.maTab) XP.maTab = 'left';
-    const all = maRows(); const n = (s) => all.filter((r) => r._s === s).length; const rows = maView();
+    const every = maRows(); const ptList = [...new Set(every.flatMap((r) => r._pt))].sort(); if (XP.maPt !== 'All' && !ptList.includes(XP.maPt)) XP.maPt = 'All';
+    const all = every.filter((r) => XP.maPt === 'All' || r._pt.includes(XP.maPt)); const n = (s) => all.filter((r) => r._s === s).length; const rows = maView();
+    const ptSel = el('select', 'in'); ptSel.append(new Option('All process types', 'All')); ptList.forEach((x) => ptSel.append(new Option(x + ' (' + F(every.filter((r) => r._pt.includes(x)).length) + ')', x))); ptSel.value = XP.maPt; ptSel.setAttribute('aria-label', 'Process type'); ptSel.addEventListener('change', () => { XP.maPt = ptSel.value; XP.maShown = 200; drawMissAdj(); });
     const tabs = el('div', 'chips'); [['left', 'Still missing', all.filter((r) => r._s !== 'full').length], ['none', 'Not found yet', n('none')], ['part', 'Partly found', n('part')], ['full', 'Found in full', n('full')], ['all', 'All', all.length]].forEach(([k, l, c]) => { const b = el('button', 'chip', l + ' (' + F(c) + ')'); b.type = 'button'; b.setAttribute('aria-pressed', String(XP.maTab === k)); b.addEventListener('click', () => { XP.maTab = k; XP.maShown = 200; drawMissAdj(); }); tabs.append(b); });
-    const bar = el('div', 'd2bar'); bar.append(tabs, csvBtn('CSV', () => maOut(maView()), 'CAIID_missing_putaway_found'));
+    const bar = el('div', 'd2bar'); bar.append(tabs, ptSel, csvBtn('CSV', () => maOut(maView()), 'CAIID_missing_putaway_found'));
     const mq = d3.sum(all, (r) => r['Missing qty']), fq = d3.sum(all, (r) => Math.min(r['Found qty (positive adj. after)'], r['Missing qty'])), lq = d3.sum(all, (r) => r['Still missing qty']);
     const k = kpiRow([[F(all.length), 'Barcodes missing in putaway', F(mq) + ' qty missing'], [F(fq), 'Qty found again', (mq ? d3.format('.0%')(fq / mq) : '—') + ' of the missing qty · ' + F(n('full')) + ' barcodes in full', fq ? 'good' : ''], [F(lq), 'Qty still missing', F(n('none')) + ' not found · ' + F(n('part')) + ' partly found', lq ? 'bad' : 'good'], ['EGP ' + money(d3.sum(all, (r) => +r['Still missing value (EGP)'] || 0)), 'Value still missing', 'still missing qty × price']]);
-    const cols = all[0] ? Object.keys(all[0]).filter((c) => c !== '_s').map((c) => ({ l: c, k: c, num: typeof all[0][c] === 'number' || /value|qty/i.test(c), cls: c === 'Warehouse' ? 'c-wh' : c === 'Pbarcode' ? 'mono' : c === 'Item' ? 'c-title' : c === 'Status' ? (r) => (r._s === 'full' ? 'c-good' : r._s === 'part' ? 'c-warn' : 'c-bad') : c === 'Still missing qty' ? (r) => (r[c] > 0 ? 'c-bad b' : 'c-good') : c === 'Found qty (positive adj. after)' ? (r) => (r[c] > 0 ? 'c-good' : '') : c === 'Negative adj. qty after' ? 'small' : '', f: /value/i.test(c) ? (v) => money(v) : null })) : [];
+    const cols = every[0] ? Object.keys(every[0]).filter((c) => c[0] !== '_').map((c) => ({ l: c, k: c, num: typeof every[0][c] === 'number' || /value|qty/i.test(c), cls: c === 'Warehouse' ? 'c-wh' : c === 'Pbarcode' || c === 'Containers' ? 'mono small' : c === 'Process type' ? 'b' : c === 'Item' ? 'c-title' : c === 'Status' ? (r) => (r._s === 'full' ? 'c-good' : r._s === 'part' ? 'c-warn' : 'c-bad') : c === 'Still missing qty' ? (r) => (r[c] > 0 ? 'c-bad b' : 'c-good') : c === 'Found qty (positive adj. after)' ? (r) => (r[c] > 0 ? 'c-good' : '') : c === 'Negative adj. qty after' ? 'small' : '', f: /value/i.test(c) ? (v) => money(v) : null })) : [];
     box.replaceChildren(bar, k, rows.length ? tableOf(cols, rows, XP.maShown) : el('div', 'msg', 'No barcodes in this group.'), ...(rows.length ? [footOf(XP.maShown, rows.length, 'barcodes, highest value still missing first', () => { XP.maShown += 200; drawMissAdj(); })] : []));
   }
 
