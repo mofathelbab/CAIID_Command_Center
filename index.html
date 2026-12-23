@@ -361,7 +361,7 @@ table.mini .num{text-align:right}
 
   <section class="panel" id="countnext">
     <div class="ph"><div class="ico" style="--ic:var(--rbg);--icc:var(--acc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></div>
-      <div><h2 class="h">Count next</h2><p class="note">Locations to send counters to, ranked by how many risk signals each one carries (points per signal below). Built from the live stock, stock take variance, adjustments, expiry and the mixed / several-zone checks. Follows the warehouse picker.</p></div></div>
+      <div><h2 class="h">Count next</h2><p class="note">Which locations to send counters to first. A location gets points for each sign that its stock is wrong: adjusted on 7 or more days in the last 30, a stock take variance, more than 5 SKUs mixed, or expired stock. Highest score first. Follows the warehouse picker.</p></div></div>
     <div id="cnBody"></div>
   </section>
   <section class="panel" id="repeat">
@@ -376,7 +376,7 @@ table.mini .num{text-align:right}
   </section>
   <section class="panel" id="missadj">
     <div class="ph"><div class="ico" style="--ic:var(--rbg);--icc:var(--acc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></svg></div>
-      <div><h2 class="h">Missing in putaway, then adjusted</h2><p class="note">Barcodes marked missing in putaway that were later adjusted negative in the same warehouse (adjustments posted after the time marked missing). Shows how much of the loss starts at putaway.</p></div></div>
+      <div><h2 class="h">Missing in putaway, then found</h2><p class="note">Barcodes marked missing in putaway, matched with the positive adjustments that put them back into stock afterwards (same warehouse and barcode, posted after the time marked missing). Found qty is compared with the missing qty: found in full, partly found, or not found yet.</p></div></div>
     <div id="maBody"></div>
   </section>
   <section class="panel" id="trends">
@@ -641,13 +641,13 @@ const REFRESH_MIN = 5;
         return { at: d.updated_at };
       }),
       run('ccLoc', 'Adjustments · locations & users (30 days)', async () => {
-        try { const [loc, user] = await Promise.all([rpcPages('cc_adj_loc_list', { p_min_days: 1 }, 'warehouse.asc,location.asc'), rpcPages('cc_adj_user_list', {}, 'warehouse.asc,user_email.asc')]); XN.loc = loc; XN.user = user; return { at: new Date().toISOString(), note: F(loc.length) + ' locations · ' + F(user.length) + ' users' }; }
+        try { const [loc, user] = await Promise.all([rpcPages('cc_adj_loc_list', { p_min_days: 2 }, 'warehouse.asc,location.asc'), rpcPages('cc_adj_user_list', {}, 'warehouse.asc,user_email.asc')]); XN.loc = loc; XN.user = user; return { at: new Date().toISOString(), note: F(loc.length) + ' locations · ' + F(user.length) + ' users' }; }
         catch (e) { XN.errLoc = e.message; throw e; }
       }),
     ]);
     XS = XN;
     // missing putaway barcodes that were adjusted afterwards (same warehouse and barcode, after the time marked missing)
-    await run('missAdj', 'Missing putaway → later adjustments', async () => {
+    await run('missAdj', 'Missing putaway → found (positive adjustments)', async () => {
       try { const items = []; const seenI = new Map();
         WAREHOUSES.forEach((w) => ((DT.miss && DT.miss[w]) || []).forEach((x) => { const b = String(x.Pbarcode || '').trim(); if (!b) return; const k = w + '|' + b; const t = x['Missing since'] || ''; const o = seenI.get(k); if (!o) { const it = { w, b, t: t ? t + ':00' : '' }; seenI.set(k, it); items.push(it); } else if (t && (!o.t || t + ':00' < o.t)) o.t = t + ':00'; }));
         const res = new Map(); for (let i = 0; i < items.length; i += 800) { const part = await rpcJson('cc_adj_after', { p_items: items.slice(i, i + 800) }); part.forEach((a) => res.set(a.warehouse + '|' + a.barcode, a)); }
@@ -852,7 +852,7 @@ const REFRESH_MIN = 5;
 
   // ================= Command Center extras (count next, repeat adjustments, shrink, missing → adjusted, trends) =================
   // Needs command_center_extras.sql in Supabase. Each section says so in its own note when that is missing.
-  const XP = { cnMin: 2, cnShown: 200, cnQ: '', repTab: 'sku', repDays: 3, repShown: 200, maAll: false, maShown: 200, trMetric: 'value' };
+  const XP = { cnMin: 3, cnShown: 100, cnQ: '', repTab: 'sku', repDays: 5, repShown: 200, maTab: 'left', maShown: 200, trMetric: 'value' };
   const inWh = (w) => st.wh === 'All' || w === st.wh;
   const pctTxt = (v) => (v == null || !isFinite(v) ? '—' : (Math.abs(v) < 0.1 && v !== 0 ? v.toFixed(2) : v.toFixed(1)) + '%');
   const userOf = (u) => String(u || '').split('@')[0];
@@ -867,65 +867,57 @@ const REFRESH_MIN = 5;
     t.append(th, tb); wrap.append(t); return wrap;
   }
   const kpiRow = (items) => { const b = el('div', 'nums xk'); items.forEach(([v, l, s, cls]) => { const n = el('div', 'num' + (cls ? ' ' + cls : '')); n.append(el('span', 'v', v), el('span', 'l', l)); if (s) n.append(el('span', 's', s)); b.append(n); }); return b; };
-  const footOf = (shown, total, word, onMore) => { const f = el('div', 'foot'); f.append(el('span', '', total ? 'Showing ' + F(Math.min(shown, total)) + ' of ' + F(total) + ' ' + word : 'Nothing to show for this selection.')); if (total > shown) { const b = el('button', 'btn', 'Show 200 more'); b.type = 'button'; b.addEventListener('click', onMore); f.append(b); } return f; };
+  const footOf = (shown, total, word, onMore) => { const f = el('div', 'foot'); f.append(el('span', '', total ? 'Showing ' + F(Math.min(shown, total)) + ' of ' + F(total) + ' ' + word : 'Nothing to show for this selection.')); if (total > shown) { const b = el('button', 'btn', 'Show more'); b.type = 'button'; b.addEventListener('click', onMore); f.append(b); } return f; };
   const csvBtn = (label, rowsFn, name) => { const b = el('button', 'btn ob', label); b.type = 'button'; b.addEventListener('click', () => { const rows = rowsFn(); if (!rows.length) { alert('No rows to export.'); return; } download(new Blob([toCSV(rows)], { type: 'text/csv;charset=utf-8' }), name + '_' + (st.wh === 'All' ? 'All' : st.wh) + '_' + stamp() + '.csv'); }); return b; };
   const highAdj = (x) => { const nq = +x.net_qty || 0, nv = +x.net_value || 0; return nq <= -ADJ_NEG_QTY || nv <= -ADJ_NEG_VALUE ? 'neg' : nq >= ADJ_POS_QTY || nv >= ADJ_POS_VALUE ? 'pos' : ''; };
   let XS = { sku: [], via: '', loc: null, user: null, miss: null, trend: null, errLoc: '', errMiss: '', errTrend: '' };
 
-  // ---------- 1. Count next: locations ranked by how many risk signals they carry ----------
+  // ---------- 1. Count next: locations with direct evidence that their stock is wrong ----------
+  // Only facts about the location itself: SKU-level signals would flag every location that holds a popular SKU.
+  const LOC_ADJ_DAYS = 7; // 3+ days flagged 3,110 locations, 7+ days about 500: the ones adjusted again and again
   const SIG = {
-    adjLoc:  { w: 2, l: 'Location adjusted on 3+ days', c: 'r' },
-    adjSku:  { w: 2, l: 'Holds a SKU with a high net adjustment', c: 'r' },
-    stVar:   { w: 1, l: 'Stock take variance', c: 'o' },
-    mixed:   { w: 1, l: 'Mixed location (5+ SKUs)', c: 'o' },
-    split:   { w: 1, l: 'SKU spread over several zones', c: 'b' },
-    repSku:  { w: 1, l: 'Holds a SKU adjusted on 3+ days', c: 'o' },
-    deep:    { w: 1, l: 'Near expiry deep, newer stock out', c: 'b' },
-    expired: { w: 1, l: 'Expired stock', c: 'r' },
+    adjLoc:  { w: 2, l: 'Adjusted on ' + LOC_ADJ_DAYS + '+ days (last 30)' },
+    stVar:   { w: 1, l: 'Stock take variance (this or last month)' },
+    mixed:   { w: 1, l: 'More than 5 SKUs mixed' },
+    expired: { w: 1, l: 'Expired stock' },
   };
   let CN_CACHE = null;
   function countData() {
     if (CN_CACHE && CN_CACHE.at === lastCheck) return CN_CACHE.rows;
     const d = sohRows(); const P = priceMap(); const L = new Map();
-    const loc = (w, l, z) => { const k = w + '|' + l; let o = L.get(k); if (!o) { o = { w, loc: l, zone: z || '', skus: new Set(), units: 0, value: 0, sig: new Map() }; L.set(k, o); } if (z && !o.zone) o.zone = z; return o; };
-    const flag = (o, k, n) => { o.sig.set(k, (o.sig.get(k) || 0) + (n || 1)); };
-    const skuZones = new Map(), skuLocs = new Map(), bcLocs = new Map();
+    const loc = (w, l, z) => { const k = w + '|' + l; let o = L.get(k); if (!o) { o = { w, loc: l, zone: z || '', skus: new Set(), units: 0, value: 0, sig: {} }; L.set(k, o); } if (z && !o.zone) o.zone = z; return o; };
     if (d) { const ix = idx(d.cols); d.rows.forEach((r) => { const w = r[ix.partner_warehouse_code]; if (!WAREHOUSES.includes(w)) return; const ds = String(r[ix.dataset] || 'Live').trim(); if (ds !== 'Live' && ds !== '') return;
-      const l = String(r[ix.location_code] || ''); if (!l) return; const sku = String(r[ix.sku] || ''); const q = numv(r[ix.qty]); const z = r[ix.zone_code] || '';
-      const o = loc(w, l, z); o.skus.add(sku); o.units += q; const p = P.get(sku); if (p != null) o.value += q * p;
-      const kz = w + '|' + sku; let zm = skuZones.get(kz); if (!zm) { zm = new Map(); skuZones.set(kz, zm); } zm.set(z || '(none)', (zm.get(z || '(none)') || 0) + q);
-      (skuLocs.get(kz) || skuLocs.set(kz, new Set()).get(kz)).add(l);
-      const pb = String(r[ix.pbarcode] ?? '').trim(); if (pb) { const kb = w + '|' + pb; (bcLocs.get(kb) || bcLocs.set(kb, new Set()).get(kb)).add(l); const z0 = pb.replace(/^0+/, ''); if (z0 !== pb) { const kb2 = w + '|~' + z0; (bcLocs.get(kb2) || bcLocs.set(kb2, new Set()).get(kb2)).add(l); } } }); }
-    L.forEach((o) => { if (o.skus.size > 5) flag(o, 'mixed'); });
-    skuZones.forEach((zm, kz) => { if ([...zm.values()].filter((q) => q >= 50).length >= 2) { const [w] = kz.split('|'); (skuLocs.get(kz) || []).forEach((l) => flag(loc(w, l), 'split')); } });
-    const locsOfBc = (w, bc) => bcLocs.get(w + '|' + bc) || bcLocs.get(w + '|~' + String(bc).replace(/^0+/, '')) || null;
-    (XS.sku || []).forEach((x) => { const w = String(x.warehouse || '').trim(); if (!WAREHOUSES.includes(w)) return; const ls = locsOfBc(w, String(x.barcode || '').trim()); if (!ls) return;
-      if (highAdj(x)) ls.forEach((l) => flag(loc(w, l), 'adjSku')); if ((+x.days_30d || 0) >= 3) ls.forEach((l) => flag(loc(w, l), 'repSku')); });
-    (XS.loc || []).forEach((x) => { if ((+x.days_30d || 0) >= 3 && WAREHOUSES.includes(x.warehouse) && x.location && String(x.location).toUpperCase() !== 'INVADJ') flag(loc(x.warehouse, x.location, x.zone), 'adjLoc'); });
-    try { stCountedLines('All').forEach((x) => { if (x.Variance && x.Location) flag(loc(x.Warehouse, x.Location), 'stVar'); }); } catch (e) {}
-    WAREHOUSES.forEach((w) => { ((DET.deepExp && DET.deepExp[w]) || []).forEach((x) => flag(loc(w, x['Deep location']), 'deep')); ((DET.exp && DET.exp[w]) || []).forEach((x) => { if (x.Status === 'Expired' && x.Location) flag(loc(w, x.Location), 'expired'); }); });
+      const l = String(r[ix.location_code] || ''); if (!l) return; const sku = String(r[ix.sku] || ''); const q = numv(r[ix.qty]);
+      const o = loc(w, l, r[ix.zone_code] || ''); o.skus.add(sku); o.units += q; const p = P.get(sku); if (p != null) o.value += q * p; }); }
+    L.forEach((o) => { if (o.skus.size > 5) o.sig.mixed = o.skus.size + ' SKUs'; });
+    (XS.loc || []).forEach((x) => { if ((+x.days_30d || 0) >= LOC_ADJ_DAYS && WAREHOUSES.includes(x.warehouse) && x.location && String(x.location).toUpperCase() !== 'INVADJ') loc(x.warehouse, x.location, x.zone).sig.adjLoc = 'adjusted on ' + x.days_30d + ' days'; });
+    try { const n = new Map(); stCountedLines('All').forEach((x) => { if (x.Variance && x.Location) { const k = x.Warehouse + '|' + x.Location; n.set(k, (n.get(k) || 0) + 1); } }); n.forEach((c, k) => { const [w, l] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)]; loc(w, l).sig.stVar = c + ' variance line' + (c === 1 ? '' : 's'); }); } catch (e) {}
+    WAREHOUSES.forEach((w) => ((DET.exp && DET.exp[w]) || []).forEach((x) => { if (x.Status === 'Expired' && x.Location) loc(w, x.Location).sig.expired = 'expired stock'; }));
     const rows = [];
-    L.forEach((o) => { if (!o.sig.size) return; let score = 0; o.sig.forEach((n, k) => { score += SIG[k].w; }); rows.push({ w: o.w, loc: o.loc, zone: o.zone, score, sig: [...o.sig.keys()].sort((a, b) => SIG[b].w - SIG[a].w), skus: o.skus.size, units: o.units, value: o.value }); });
+    L.forEach((o) => { const ks = Object.keys(o.sig); if (!ks.length) return; ks.sort((a, b) => SIG[b].w - SIG[a].w);
+      rows.push({ w: o.w, loc: o.loc, zone: o.zone, score: d3.sum(ks, (k) => SIG[k].w), why: ks.map((k) => o.sig[k]).join(' · '), sig: ks, skus: o.skus.size, units: o.units, value: o.value }); });
     rows.sort((a, b) => b.score - a.score || b.value - a.value || a.loc.localeCompare(b.loc));
     CN_CACHE = { at: lastCheck, rows }; return rows;
   }
   const countView = () => { const q = XP.cnQ.trim().toLowerCase(); return countData().filter((r) => inWh(r.w) && r.score >= XP.cnMin && (!q || r.loc.toLowerCase().includes(q) || r.zone.toLowerCase().includes(q))); };
-  const countRowsOut = () => countView().map((r) => ({ Warehouse: r.w, Location: r.loc, Zone: r.zone, Score: r.score, Why: r.sig.map((k) => SIG[k].l).join(' | '), 'Unique SKUs': r.skus, Units: Math.round(r.units), 'Value (EGP)': Math.round(r.value) }));
+  const countRowsOut = () => countView().map((r) => ({ Warehouse: r.w, Location: r.loc, Zone: r.zone, Score: r.score, Why: r.why, 'Unique SKUs': r.skus, Units: Math.round(r.units), 'Value (EGP)': Math.round(r.value) }));
   function drawCount() {
     const box = $('#cnBody'); if (!lastCheck) { box.replaceChildren(el('div', 'sk')); return; }
-    const all = countData().filter((r) => inWh(r.w)); const rows = countView();
-    const by = (n) => all.filter((r) => r.score >= n).length;
+    const all = countData().filter((r) => inWh(r.w)); const by = (n) => all.filter((r) => r.score >= n).length;
     const bar = el('div', 'd2bar');
-    const sel = el('select', 'in'); [1, 2, 3, 4, 5].forEach((n) => sel.append(new Option('Score ' + n + '+ (' + F(by(n)) + ' locations)', n))); sel.value = XP.cnMin; sel.addEventListener('change', () => { XP.cnMin = +sel.value; XP.cnShown = 200; drawCount(); });
-    const q = el('input', 'in d2q'); q.type = 'search'; q.placeholder = 'Search location or zone'; q.value = XP.cnQ; q.addEventListener('input', () => { clearTimeout(q._t); q._t = setTimeout(() => { XP.cnQ = q.value; XP.cnShown = 200; drawCount(); const n = $('#cnBody input.d2q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 300); });
-    bar.append(sel, q, csvBtn('Count list CSV', countRowsOut, 'CAIID_count_next'));
-    const legend = el('div', 'chips'); Object.entries(SIG).forEach(([k, s]) => { const c = el('span', 'wy ' + s.c, s.l + ' · ' + s.w + (s.w === 1 ? ' pt' : ' pts')); legend.append(c); });
-    const notes = []; if (!XS.via) notes.push(xNeed('Adjustment signals')); else if (XS.via !== 'cc') notes.push(xNeed('Location and repeat adjustment signals'));
-    const k = kpiRow([[F(rows.length), 'Locations to count', 'score ' + XP.cnMin + '+'], [F(d3.sum(rows, (r) => r.units)), 'Units in them'], ['EGP ' + money(d3.sum(rows, (r) => r.value)), 'Stock value in them'], [F(rows.filter((r) => r.score >= 4).length), 'Score 4 or more', 'count these first', rows.some((r) => r.score >= 4) ? 'bad' : '']]);
-    const t = tableOf([{ l: 'Warehouse', k: 'w', cls: 'c-wh' }, { l: 'Location', k: 'loc', cls: 'mono' }, { l: 'Zone', k: 'zone', cls: 'small' }, { l: 'Score', k: 'score', num: true, cls: (r) => 'b' + (r.score >= 4 ? ' c-bad' : '') },
-      { l: 'Why', k: 'sig', cls: 'how', node: (r) => { const s = el('span'); r.sig.forEach((x) => s.append(el('span', 'wy ' + SIG[x].c, SIG[x].l))); return s; } },
+    const tabs = el('div', 'chips'); [[3, 'Count first · score 3+'], [2, 'Score 2+'], [1, 'Everything flagged']].forEach(([n, l]) => { const b = el('button', 'chip', l + ' (' + F(by(n)) + ')'); b.type = 'button'; b.setAttribute('aria-pressed', String(XP.cnMin === n)); b.addEventListener('click', () => { XP.cnMin = n; XP.cnShown = 100; drawCount(); }); tabs.append(b); });
+    const q = el('input', 'in d2q'); q.type = 'search'; q.placeholder = 'Search location or zone'; q.value = XP.cnQ; q.addEventListener('input', () => { clearTimeout(q._t); q._t = setTimeout(() => { XP.cnQ = q.value; XP.cnShown = 100; drawCount(); const n = $('#cnBody input.d2q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 300); });
+    bar.append(tabs, q, csvBtn('Count list CSV', countRowsOut, 'CAIID_count_next'));
+    const how = el('details', 'rules'); how.append(el('summary', '', 'How the score works'));
+    const ul = el('ul'); Object.values(SIG).forEach((s) => { const li = el('li'); li.append(el('b', '', s.l + ': '), s.w + (s.w === 1 ? ' point' : ' points')); ul.append(li); });
+    ul.append(el('li', '', 'A location with 3 or more points has at least two separate signs that its stock is wrong, or repeated adjustments plus one more sign: count those first.')); how.append(ul);
+    const notes = XS.via === 'cc' ? [] : [xNeed('The "adjusted again and again" signal')];
+    const rows = countView();
+    const first = all.filter((r) => r.score >= 3);
+    const k = kpiRow([[F(first.length), 'Count first (score 3+)', F(d3.sum(first, (r) => r.units)) + ' units · EGP ' + money(d3.sum(first, (r) => r.value)), first.length ? 'bad' : 'good'], [F(by(2) - first.length), 'Score 2', 'count after those'], [F(all.filter((r) => r.sig.includes('adjLoc')).length), 'Adjusted on ' + LOC_ADJ_DAYS + '+ days', 'last 30 days']]);
+    const t = tableOf([{ l: 'Warehouse', k: 'w', cls: 'c-wh' }, { l: 'Location', k: 'loc', cls: 'mono' }, { l: 'Zone', k: 'zone', cls: 'small' }, { l: 'Score', k: 'score', num: true, cls: (r) => 'b' + (r.score >= 3 ? ' c-bad' : '') }, { l: 'Why', k: 'why', cls: 'how' },
       { l: 'SKUs', k: 'skus', num: true }, { l: 'Units', k: 'units', num: true }, { l: 'Value (EGP)', k: 'value', num: true, f: (v) => money(v) }], rows, XP.cnShown);
-    box.replaceChildren(...notes, bar, k, legend, t, footOf(XP.cnShown, rows.length, 'locations, highest score first', () => { XP.cnShown += 200; drawCount(); }));
+    box.replaceChildren(...notes, k, bar, how, ...(rows.length ? [t, footOf(XP.cnShown, rows.length, 'locations, highest score first', () => { XP.cnShown += 100; drawCount(); })] : [el('div', 'msg', 'No location reaches this score.')]));
   }
 
   // ---------- 2. Repeat adjustments: SKUs, locations, users ----------
@@ -981,25 +973,32 @@ const REFRESH_MIN = 5;
   }
   const shrinkRowsOut = () => { const { rows, tot } = shrinkRows(); return (st.wh === 'All' ? rows.concat([tot]) : rows).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : typeof v === 'number' ? Math.round(v * (/%/.test(k) ? 100 : 1)) / (/%/.test(k) ? 100 : 1) : v]))); };
 
-  // ---------- 4. Missing in putaway, then adjusted ----------
+  // ---------- 4. Missing in putaway, then found: positive adjustments after the time marked missing ----------
+  // Stock that goes missing at putaway and is found later is put back with a positive adjustment.
+  // Found = positive qty adjusted in the same warehouse and barcode after the item was marked missing.
+  const MA_ST = { full: 'Found in full', part: 'Partly found', none: 'Not found yet' };
   function maRows() {
-    const out = [];
+    const out = []; const P = priceMap();
     WAREHOUSES.forEach((w) => { if (!inWh(w)) return; const g = new Map();
       ((DET.miss && DET.miss[w]) || []).forEach((x) => { const bc = String(x.Pbarcode || '').trim(); if (!bc) return; let o = g.get(bc); if (!o) { o = { w, bc, qty: 0, since: '', lines: 0 }; g.set(bc, o); } o.qty += +x.Qty || 0; o.lines++; const t = x['Missing since'] || ''; if (t && (!o.since || t < o.since)) o.since = t; });
-      g.forEach((o) => { const a = XS.miss && XS.miss.get(w + '|' + o.bc); const it = itemOf(o.bc);
-        out.push({ Warehouse: w, Pbarcode: o.bc, SKU: it[0], Item: it[1], 'Missing qty': o.qty, 'Missing lines': o.lines, 'Missing since': o.since, 'Negative adj. qty after': a ? Math.round(+a.neg_qty) : 0, 'Negative adj. value after (EGP)': a ? Math.round(+a.neg_value) : 0, 'Positive adj. qty after': a ? Math.round(+a.pos_qty) : 0, 'First adjustment after': a ? String(a.first_posted || '').replace('T', ' ').slice(0, 16) : '' }); }); });
-    return out.sort((a, b) => b['Negative adj. value after (EGP)'] - a['Negative adj. value after (EGP)'] || b['Missing qty'] - a['Missing qty']);
+      g.forEach((o) => { const a = XS.miss && XS.miss.get(w + '|' + o.bc); const it = itemOf(o.bc); const pr = it[0] ? P.get(String(it[0])) : null;
+        const found = a ? Math.round(+a.pos_qty || 0) : 0; const left = Math.max(0, o.qty - found); const stt = found <= 0 ? 'none' : found >= o.qty ? 'full' : 'part';
+        out.push({ Warehouse: w, Pbarcode: o.bc, SKU: it[0], Item: it[1], 'Missing qty': o.qty, 'Missing since': o.since, 'Found qty (positive adj. after)': found, 'Still missing qty': left, Status: MA_ST[stt], 'Still missing value (EGP)': pr == null ? '' : Math.round(left * pr), 'Negative adj. qty after': a ? Math.round(+a.neg_qty || 0) : 0, 'First adjustment after': a ? String(a.first_posted || '').replace('T', ' ').slice(0, 16) : '', _s: stt }); }); });
+    return out.sort((a, b) => (+b['Still missing value (EGP)'] || 0) - (+a['Still missing value (EGP)'] || 0) || b['Still missing qty'] - a['Still missing qty']);
   }
+  const maView = () => { const all = maRows(); return XP.maTab === 'all' ? all : XP.maTab === 'left' ? all.filter((r) => r._s !== 'full') : all.filter((r) => r._s === XP.maTab); };
+  const maOut = (rows) => rows.map((r) => { const o = { ...r }; delete o._s; return o; });
   function drawMissAdj() {
     const box = $('#maBody'); if (!lastCheck) { box.replaceChildren(el('div', 'sk')); return; }
     if (XS.errMiss) { box.replaceChildren(/404|extras/.test(XS.errMiss) ? xNeed('This check') : el('p', 'att-note', 'Could not check the adjustments: ' + XS.errMiss)); return; }
-    const all = maRows(); const adj = all.filter((r) => r['Negative adj. qty after'] > 0); const rows = XP.maAll ? all : adj;
-    const tabs = el('div', 'chips'); [[false, 'Adjusted negative after (' + F(adj.length) + ')'], [true, 'All missing barcodes (' + F(all.length) + ')']].forEach(([v, l]) => { const b = el('button', 'chip', l); b.type = 'button'; b.setAttribute('aria-pressed', String(XP.maAll === v)); b.addEventListener('click', () => { XP.maAll = v; XP.maShown = 200; drawMissAdj(); }); tabs.append(b); });
-    const bar = el('div', 'd2bar'); bar.append(tabs, csvBtn('CSV', () => (XP.maAll ? maRows() : maRows().filter((r) => r['Negative adj. qty after'] > 0)), 'CAIID_missing_then_adjusted'));
-    const share = all.length ? 100 * adj.length / all.length : null;
-    const k = kpiRow([[F(all.length), 'Barcodes missing in putaway', F(d3.sum(all, (r) => r['Missing qty'])) + ' qty missing'], [F(adj.length), 'Later adjusted negative', pctTxt(share) + ' of the missing barcodes', adj.length ? 'bad' : 'good'], [F(d3.sum(adj, (r) => r['Negative adj. qty after'])), 'Negative adj. qty after', 'same warehouse and barcode'], ['EGP ' + money(d3.sum(adj, (r) => r['Negative adj. value after (EGP)'])), 'Value adjusted out']]);
-    const cols = all[0] ? Object.keys(all[0]).map((c) => ({ l: c, k: c, num: typeof all[0][c] === 'number', cls: c === 'Warehouse' ? 'c-wh' : c === 'Pbarcode' ? 'mono' : c === 'Item' ? 'c-title' : /Negative/.test(c) ? (r) => (r[c] > 0 ? 'c-bad' : '') : '' })) : [];
-    box.replaceChildren(bar, k, rows.length ? tableOf(cols, rows, XP.maShown) : el('div', 'msg', XP.maAll ? 'No missing putaway lines.' : 'None of the missing barcodes was adjusted negative afterwards.'), footOf(XP.maShown, rows.length, 'barcodes', () => { XP.maShown += 200; drawMissAdj(); }));
+    if (!XP.maTab) XP.maTab = 'left';
+    const all = maRows(); const n = (s) => all.filter((r) => r._s === s).length; const rows = maView();
+    const tabs = el('div', 'chips'); [['left', 'Still missing', all.filter((r) => r._s !== 'full').length], ['none', 'Not found yet', n('none')], ['part', 'Partly found', n('part')], ['full', 'Found in full', n('full')], ['all', 'All', all.length]].forEach(([k, l, c]) => { const b = el('button', 'chip', l + ' (' + F(c) + ')'); b.type = 'button'; b.setAttribute('aria-pressed', String(XP.maTab === k)); b.addEventListener('click', () => { XP.maTab = k; XP.maShown = 200; drawMissAdj(); }); tabs.append(b); });
+    const bar = el('div', 'd2bar'); bar.append(tabs, csvBtn('CSV', () => maOut(maView()), 'CAIID_missing_putaway_found'));
+    const mq = d3.sum(all, (r) => r['Missing qty']), fq = d3.sum(all, (r) => Math.min(r['Found qty (positive adj. after)'], r['Missing qty'])), lq = d3.sum(all, (r) => r['Still missing qty']);
+    const k = kpiRow([[F(all.length), 'Barcodes missing in putaway', F(mq) + ' qty missing'], [F(fq), 'Qty found again', (mq ? d3.format('.0%')(fq / mq) : '—') + ' of the missing qty · ' + F(n('full')) + ' barcodes in full', fq ? 'good' : ''], [F(lq), 'Qty still missing', F(n('none')) + ' not found · ' + F(n('part')) + ' partly found', lq ? 'bad' : 'good'], ['EGP ' + money(d3.sum(all, (r) => +r['Still missing value (EGP)'] || 0)), 'Value still missing', 'still missing qty × price']]);
+    const cols = all[0] ? Object.keys(all[0]).filter((c) => c !== '_s').map((c) => ({ l: c, k: c, num: typeof all[0][c] === 'number' || /value|qty/i.test(c), cls: c === 'Warehouse' ? 'c-wh' : c === 'Pbarcode' ? 'mono' : c === 'Item' ? 'c-title' : c === 'Status' ? (r) => (r._s === 'full' ? 'c-good' : r._s === 'part' ? 'c-warn' : 'c-bad') : c === 'Still missing qty' ? (r) => (r[c] > 0 ? 'c-bad b' : 'c-good') : c === 'Found qty (positive adj. after)' ? (r) => (r[c] > 0 ? 'c-good' : '') : c === 'Negative adj. qty after' ? 'small' : '', f: /value/i.test(c) ? (v) => money(v) : null })) : [];
+    box.replaceChildren(bar, k, rows.length ? tableOf(cols, rows, XP.maShown) : el('div', 'msg', 'No barcodes in this group.'), ...(rows.length ? [footOf(XP.maShown, rows.length, 'barcodes, highest value still missing first', () => { XP.maShown += 200; drawMissAdj(); })] : []));
   }
 
   // ---------- 5. Trends: the scorecard saved once a day ----------
@@ -1051,7 +1050,7 @@ const REFRESH_MIN = 5;
     if (!lastCheck) return; if (!window.XLSX) { alert('Excel export could not load. Check your connection and try again.'); return; }
     const wb = XLSX.utils.book_new(); const add = (name, rows) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Note: 'No rows' }]); const cols = Object.keys(rows[0] || { Note: '' }); ws['!cols'] = cols.map((c) => ({ wch: Math.min(60, Math.max(c.length + 2, ...rows.map((x) => String(x[c] ?? '').length + 1))) })); XLSX.utils.book_append_sheet(wb, ws, name); };
     add('Scorecard', scoreRows()); add('Needs attention', attRows());
-    try { add('Count next', countRowsOut()); add('Shrink and value at risk', shrinkRowsOut()); const t0 = XP.repTab; [['sku', 'Repeat adj SKUs'], ['loc', 'Repeat adj locations'], ['user', 'Adjustments by user']].forEach(([k, nme]) => { XP.repTab = k; const rr = repRows(); if (rr.length) add(nme, rr); }); XP.repTab = t0; const ma = maRows().filter((r) => r['Negative adj. qty after'] > 0); if (ma.length) add('Missing then adjusted', ma); } catch (e) {}
+    try { add('Count next', countRowsOut()); add('Shrink and value at risk', shrinkRowsOut()); const t0 = XP.repTab; [['sku', 'Repeat adj SKUs'], ['loc', 'Repeat adj locations'], ['user', 'Adjustments by user']].forEach(([k, nme]) => { XP.repTab = k; const rr = repRows(); if (rr.length) add(nme, rr); }); XP.repTab = t0; const ma = maOut(maRows()); if (ma.length) add('Missing putaway found', ma); } catch (e) {}
     RULES.forEach((r) => { const ls = attLines(r.k); if (ls.length) add(r.text.replace(/[^A-Za-z0-9 &]/g, '').slice(0, 31), ls); });
     add('Data freshness', Object.values(SRC).map((s) => ({ Source: s.label, Updated: s.at ? new Date(ms(s.at)).toLocaleString() : '', Problem: s.err || '' })));
     XLSX.writeFile(wb, `CAIID_command_center_${stamp()}.xlsx`);
@@ -1417,7 +1416,7 @@ function d2fRows(tasks) {
   const $ = (s) => document.querySelector(s);
   const WH = ['CAIID01', 'CAIID02', 'CAIID03', 'CAIID04', 'CAIID05', 'CAIID06', 'CAIID07'];
   const VIEWS = {
-    overview: { label: 'Jump to', list: [['scorecard', 'Scorecard'], ['attention', 'Needs attention'], ['compare', 'Compare'], ['countnext', 'Count next'], ['repeat', 'Repeat adjustments'], ['shrink', 'Shrink & value at risk'], ['missadj', 'Missing → adjusted'], ['trends', 'Trends'], ['fresh', 'Data freshness']] },
+    overview: { label: 'Jump to', list: [['scorecard', 'Scorecard'], ['attention', 'Needs attention'], ['compare', 'Compare'], ['countnext', 'Count next'], ['repeat', 'Repeat adjustments'], ['shrink', 'Shrink & value at risk'], ['missadj', 'Missing → found'], ['trends', 'Trends'], ['fresh', 'Data freshness']] },
     soh: { label: 'View', list: [['Live', 'Live stock'], ['Expired', 'Expired & near expiry'], ['Non-live', 'Non-live locations'], ['ADJ', 'Adjustments'], ['consol', 'Consolidation plan'], ['d2f', 'Manual D2F']] },
     st: { label: 'View', list: [['jobs', 'Pending jobs'], ['lines', 'Job lines & variance']] },
     put: { label: 'View', list: [['pend', 'Pendencies'], ['res', 'Reservations'], ['prod', 'Productivity'], ['miss', 'Missing putaway']] },
